@@ -2,25 +2,16 @@
 
 **Run your AI agent from Basecamp.**
 
-basecamp-mate connects an AI agent on your own computer to a Basecamp project. You work
-with the agent the way you work with a colleague there: chat with it, assign it a to-do,
-@mention it on a document. It comes back to you the same way, with to-dos assigned to you,
-chat replies and Message Board posts. There is no new app to learn, and it all works from
-the Basecamp app on your phone.
+Your agent asks you for decisions as Basecamp to-dos, answers you in chat, answers
+check-ins and posts reports, and you answer it from the Basecamp app on your phone.
 
-It is built for [firstmate](https://github.com/kunchenguid/firstmate): one agent you talk to,
-which runs a crew of other agents on your Linux computer.
+**You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate),
+Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
+and a Basecamp project with a separate Basecamp person for the agent.
 
-- **Decisions arrive as to-dos you answer from your phone.** When the agent needs you (a
-  choice between options, an approval, a login only you can give) it assigns you a to-do
-  with the context, the options and what it recommends. Your comment or boost on that
-  to-do is your answer, and it reaches the agent in about half a minute. Once the agent has
-  acted on your answer (not when the answer arrives), it completes the to-do with
-  `sync.py todo complete`, which completes the to-do and reads it back: if Basecamp does not
-  show it completed, the command exits 1 with a clear message and logs a FAILED line, so a
-  failure is never silent. The agent then fixes the cause and runs it again; the command
-  does not retry it on its own. A decision to-do made some other way is first adopted with
-  `sync.py todo track`, then completed the same way.
+- **Decisions arrive as to-dos you answer from your phone.** When the agent needs a choice,
+  an approval or a login only you can give, it assigns you a to-do with the options and its
+  recommendation. Your comment is the answer; the agent completes the to-do once it has acted on it.
 - **Chat with your agent.** Ask it something in the project's chat and it answers there.
   Turn on Pings and to-do requests, and you can also message it directly or assign it a
   to-do: it takes the work on, comments as it goes and completes the to-do when it is done.
@@ -38,15 +29,15 @@ which runs a crew of other agents on your Linux computer.
 ## What it looks like
 
 <!-- Screenshot slot 1: replace this block with docs/images/decision-todo.png -->
-> **[Screenshot to come] A decision, as a to-do assigned to you.** The agent asks which of
+> **Screenshot: a decision, as a to-do assigned to you.** The agent asks which of
 > two options to take, with its recommendation, and your one-line comment is the answer.
 
 <!-- Screenshot slot 2: replace this block with docs/images/chat.png -->
-> **[Screenshot to come] A chat with the agent.** You ask a question in the project chat;
+> **Screenshot: a chat with the agent.** You ask a question in the project chat;
 > the agent marks it 👀 while it works and answers in the chat.
 
 <!-- Screenshot slot 3: replace this block with docs/images/checkin.png -->
-> **[Screenshot to come] A check-in answer.** The agent's answer to a recurring check-in
+> **Screenshot: a check-in answer.** The agent's answer to a recurring check-in
 > question, beside the people's answers.
 
 ## A day with it
@@ -59,6 +50,19 @@ which runs a crew of other agents on your Linux computer.
   answers in the Ping.
 - **16:30** It posts an investigation report on the Message Board. You comment "go with
   option 2", and it starts on that.
+
+## How is this different from `basecamp connect`?
+
+Basecamp's own CLI can connect a Claude Code, Codex or Pi session to Basecamp and hand it
+requests. basecamp-mate uses that same CLI underneath, and is built for a different setup:
+
+| | `basecamp connect` | basecamp-mate |
+|---|---|---|
+| Agent runtime | A Claude Code session, or Claude Code, Codex or Pi started by the connector, with one worker per request | A firstmate home that runs a crew of agents |
+| How the agent signs in | A Basecamp agent connection (or a bot user's login) | An ordinary Basecamp person you invite |
+| Agent asks *you* for decisions | A reply in the thread asking you for a go, approved by your boost or @mention | To-dos assigned to you, answered by comment |
+| Recurring check-ins answered | — | Yes |
+| Backlog as cards, timesheets, Message Board reports | — | Opt-in |
 
 ## Getting started
 
