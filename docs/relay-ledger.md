@@ -6,8 +6,8 @@ JSON line per event, and stays on this computer: the backup never uploads it and
 else sends it anywhere.
 
 - `relayed`: written with each pending record (so each inbox note): `item` (the note's
-  request id, `basecamp-<kind>-<id>`), `kind`, `why` (the record's own `why`, `awaiting` or
-  `yours`, else what the kind means: `addressed` for a mention, `chat`, `ping`, `card`,
+  request id, `basecamp-<kind>-<id>`), `kind`, `why` (the record's own `why`, `awaiting`,
+  `yours` or `two-party`, else what the kind means: `addressed` for a mention, `chat`, `ping`, `card`,
   `own-message`, `tracked-todo`, `own-recording` for a boost, `assigned` for a request),
   `recording` (the id `reply --recording` and `dismiss --recording` take: the comment, line or
   boost, or the to-do of a request), `key`, `surface`, `bucket`, `url`, `title`, `text` (what

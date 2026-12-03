@@ -148,8 +148,9 @@ sync relays is measured (`sync.py stats`). By `kind`:
   `reply --recording <comment>` answers there.
 - `thread-comment`: the captain commented on something you follow that nothing else
   tracks, e.g. a card whose task has left the backlog, or a document, and either you made
-  that thread (`why` `yours`) or it is the first comment after your `reply --awaiting` there
-  (`why` `awaiting`). Other comments on followed threads are
+  that thread (`why` `yours`), it is the first comment after your `reply --awaiting` there
+  (`why` `awaiting`), or only you and the commenter are in the thread (`why` `two-party`).
+  Other comments on followed threads are
   skipped. `reply` answers there; add `--awaiting` when your reply asks something that may
   be answered without an @mention.
 - `checkin`: a check-in question came due today.

@@ -89,11 +89,20 @@ reaches the agent only when one of these holds:
   set it, from anyone listened to but the agent, is relayed (`thread-comment` with `"why":
   "awaiting"`, or a `mention`) and clears the mark; so does a boost on that reply (below);
 - the agent made the thread itself (its login is the creator of the card, document, upload
-  or other recording; read once a run): `thread-comment` with `"why": "yours"`.
+  or other recording; read once a run): `thread-comment` with `"why": "yours"`;
+- the thread has exactly two people in it, and the agent is one: counting whoever made the
+  thread and everyone who has commented on it up to and including this comment, there are
+  two people, one of them the agent's login. A comment there is relayed as a
+  `thread-comment` with `"why": "two-party"`, and `sync.log` says `new owner comment on
+  <type> <thread>: <id> (a thread of only the agent and the commenter)`. A thread that only
+  its owner has written on, or whose maker cannot be read, is not one; once a third person
+  posts, later comments fall back to the rules above (one posted before the third person
+  arrived is still judged by who had posted by then).
 
 Any other comment is skipped: one `skipped comment <id> by <name> on <type> <thread>: <why>`
 line in `sync.log` (no answer awaited, or posted before the reply that awaits one, or after
-the mark ended), no record and no 👀 or 👍. The thread's cursor still moves past it, so it is
+the mark ended; not the agent's own thread; not a thread of only the agent and one other
+person), no record and no 👀 or 👍. The thread's cursor still moves past it, so it is
 never read again, unless a mention notification later names it (a Reply that arrived
 while the thread was being read): then it is recorded as a `mention`, unless it already
 was or was folded into a note (below). The rule is deterministic: the text of a comment (a `?`, a name) never decides it, so

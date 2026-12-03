@@ -494,6 +494,58 @@ class OwnThreads(Base):
         self.assertEqual([r["comment"] for r in self.pending()], [9, 10])
 
 
+class TwoParty(Base):
+    """On a thread of only the agent and one other person, every comment of that person's reaches the agent."""
+
+    def read(self, *comments, anchor, creator=CAPTAIN):
+        if creator is not None:
+            self.stub.recordings[4] = {"id": 4, "type": "Document", "creator": {"id": creator}}
+        self.stub.comments["4"] = list(comments)
+        self.notify(note(10, thread=4, anchor=anchor, path="documents"))
+        self.poll()
+
+    def test_a_plain_comment_on_a_thread_of_only_the_owner_and_the_agent_is_relayed(self):
+        self.read(doc(9), doc(10, who=ACTING, content="<p>Drafted it.</p>"),
+                  doc(11, content="<p>Fix that and then publish it</p>"), anchor=11)
+        [rec] = self.pending()
+        self.assertEqual((rec["kind"], rec["comment"], rec["why"]), ("thread-comment", 11, "two-party"))
+        self.assertIn("new owner comment on Document 4: 11 (a thread of only the agent and the commenter)", self.log())
+        _, body = behaviors.inbox_note(rec, "1", str(PROJECT))
+        self.assertIn("on a thread of only you and them", body)
+
+    def test_a_thread_of_only_the_owner_is_still_skipped(self):
+        self.read(doc(9), doc(10), anchor=9)
+        self.assertEqual(self.pending(), [])
+        self.assertIn("skipped comment 10 by Cap on Document 4: no @mention or reply to the agent, no answer awaited, "
+                      "not the agent's own thread, not a thread of only the agent and one other person", self.log())
+
+    def test_a_thread_with_a_third_person_in_it_is_still_skipped(self):
+        self.read(doc(9), doc(10, who=ACTING), doc(11, who=7), doc(12, content="<p>publish it</p>"), anchor=12)
+        self.assertEqual(self.pending(), [])
+        self.assertIn("skipped comment 12 by Cap", self.log())
+
+    def test_a_third_person_who_made_the_thread_counts(self):
+        self.read(doc(10, who=ACTING), doc(11), anchor=10, creator=7)
+        self.assertEqual(self.pending(), [])
+        self.assertIn("skipped comment 11 by Cap", self.log())
+
+    def test_a_comment_is_judged_by_who_had_posted_by_then(self):
+        """A third person joining after the owner's comment does not take back a comment made while there were two."""
+        self.read(doc(9), doc(10, who=ACTING), doc(11, content="<p>publish it</p>"), doc(12, who=7),
+                  doc(13, content="<p>and tell Pat</p>"), anchor=11)
+        self.assertEqual([(r["comment"], r["why"]) for r in self.pending()], [(11, "two-party")])
+        self.assertIn("skipped comment 13 by Cap", self.log())
+
+    def test_the_agents_own_comments_are_never_relayed(self):
+        self.read(doc(9), doc(10, who=ACTING), doc(11), doc(12, who=ACTING, content="<p>Published.</p>"), anchor=10)
+        self.assertEqual([r["comment"] for r in self.pending()], [11])
+
+    def test_an_unknown_thread_maker_is_not_taken_for_one_of_the_two(self):
+        self.read(doc(9, who=ACTING), doc(10), anchor=9, creator=None)
+        self.assertEqual(self.pending(), [])
+        self.assertIn("skipped comment 10 by Cap", self.log())
+
+
 class OwnRecordingsOnly(Base):
     """A boost counts only on the agent's own recording, except on decision to-dos, their comments and decision steps."""
 

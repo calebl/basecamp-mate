@@ -2099,7 +2099,8 @@ class Tools:
         it first: the boosts are read before the comments for that, and while they cannot all
         be read, the first comment that would answer and every later one wait for the next
         run), or the thread is the
-        agent's own ("why": "yours"); else it is skipped, with one "skipped" line in sync.log
+        agent's own ("why": "yours"), or, as of that comment, the thread's creator and commenters are exactly two people
+        and the agent is one of them ("why": "two-party", see two_party); else it is skipped, with one "skipped" line in sync.log
         and no record and no boost. Who made the thread is read before any record, and a
         failed read leaves the whole thread to the next run.
         A relayed comment is queued for a 👀 when it is a mention or
@@ -2141,6 +2142,7 @@ class Tools:
                 fresh.append((c, cid in mentions or self.addressed(c.get("content"))))
         heard = [(c, mention) for c, mention in fresh if self.hears(c.get("creator"), bucket=bucket)]
         mine = False  # whether the agent made the thread itself: read (cached per run), before any record, when needed
+        creator = None
         if any(not mention for _, mention in heard):
             creator = self.creator_of(thread, bucket)
             if creator == "retry":
@@ -2175,14 +2177,16 @@ class Tools:
                     self.block(c.get("creator"), bucket, thread, cid, c.get("created_at"), what="comment")
                 continue
             answers = mark is not None and answered(c, mark)
-            if not mention and not answers and not mine:
+            pair = not mention and not answers and not mine and two_party(creator, ordered, cid, self.acting_id())
+            if not mention and not answers and not mine and not pair:
                 who = (c.get("creator") or {}).get("name") or (c.get("creator") or {}).get("id")
                 why_not = ("no answer awaited" if mark is None else
                            "posted after the answer awaited there was due" if history(mark.get("until"), c.get("created_at"), slack=0)
                            else "posted before the agent's reply that awaits an answer")
                 self.skipped(f"{'dry ' if self.dry else ''}skipped comment {cid} by {who} on "
                              f"{rec.get('parent_type') or 'thread'} {thread}: no @mention or reply to the agent, {why_not}, "
-                             "not the agent's own thread", "thread-comment", cid, why_not, bucket=bucket,
+                             "not the agent's own thread, not a thread of only the agent and one other person",
+                             "thread-comment", cid, why_not, bucket=bucket,
                              text=plain(c.get("content")), url=c.get("app_url"), person=c.get("creator"),
                              title=rec.get("title"))
                 continue
@@ -2203,11 +2207,13 @@ class Tools:
             held.hold(c, {"kind": "mention" if mention else "thread-comment", "bucket": int(bucket), "parent": thread,
                           "parent_type": rec.get("parent_type"), "title": rec.get("title"), "comment": cid,
                           "question": "?" in text, "url": c.get("app_url") or on.get("app_url"), "text": text,
-                          "at": c.get("created_at"), **({} if mention else {"why": "awaiting" if answers else "yours"}), **elsewhere,
-                          **self.author(c.get("creator"), bucket)})
+                          "at": c.get("created_at"),
+                          **({} if mention else {"why": "awaiting" if answers else "yours" if mine else "two-party"}),
+                          **elsewhere, **self.author(c.get("creator"), bucket)})
             rec.setdefault("comments", []).append(cid)
             rec.setdefault("ack", []).append([cid, self.read_ack(mention or "?" in text)])
-            self.log(f"new owner {'mention' if mention else 'comment'} on {rec.get('parent_type') or 'thread'} {thread}: {cid}")
+            self.log(f"new owner {'mention' if mention else 'comment'} on {rec.get('parent_type') or 'thread'} {thread}: {cid}"
+                     + (" (a thread of only the agent and the commenter)" if pair else ""))
         held.flush()
         mark = rec.get("awaiting") or None
         # `until` passed with no answer by then, and no boost on its comment is left to read
@@ -3810,6 +3816,17 @@ def answered(comment, mark):
     if mark.get("comment"):
         return comment.get("id", 0) > mark["comment"]
     return not history(comment.get("created_at"), mark.get("at"), slack=0)
+
+
+def two_party(creator, comments, upto, agent):
+    """True when, as of comment `upto`, the thread has exactly two people in it and `agent` is one: the thread's
+    `creator` (its id) and everyone who wrote one of `comments` with an id up to `upto`. Judged by the comments posted
+    by then, not by when the reader runs, so a third person joining later does not change it. False when who made the
+    thread is unknown, since that person may be a third."""
+    if agent in (None, "retry") or creator is None:
+        return False
+    people = {creator} | {(c.get("creator") or {}).get("id") for c in comments if c.get("id", 0) <= upto}
+    return None not in people and len(people) == 2 and agent in people
 
 
 # Unicode's Extended_Pictographic code points (emoji-data.txt), as ranges "first[..last]" in hex.
