@@ -67,7 +67,7 @@ requests. basecamp-mate uses that same CLI underneath, and is built for a differ
 | What it needs from Basecamp | The account event feed, and an agent connection or a bot user | The agent's own login |
 | How fast it hears you | Seconds | About 30 seconds |
 | While your computer is off | Requests that arrive are not picked up later | It catches up on them when it is back |
-| Scheduled and repeating to-dos | Handed over when assigned | Done on the due date |
+| Scheduled and repeating to-dos | Handed over when assigned | Configurable timing: asks when to do dated to-dos; repeating to-dos are done on the due date by default |
 | Agent asks *you* for decisions | No built-in decision to-dos; the agent asks in the thread | By default, to-dos assigned to you, answered by comment; tell the agent to ask elsewhere |
 | Recurring check-ins answered | — | Yes |
 | Backlog as cards, timesheets | — | Opt-in |
