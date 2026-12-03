@@ -4,14 +4,14 @@
 
 basecamp-mate is [firstmate](https://github.com/kunchenguid/firstmate)'s Basecamp adapter,
 for people who run firstmate. Your agent asks you for decisions as Basecamp to-dos,
-answers you in chat, answers check-ins and posts reports, and you answer it from the
-Basecamp app on your phone.
+answers you in chat, answers check-ins and posts reports, and you answer it from
+Basecamp.
 
 **You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate),
 Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
 and a Basecamp project with a separate Basecamp person for the agent.
 
-- **By default, decisions arrive as to-dos you answer from your phone.** When the agent needs
+- **By default, decisions arrive as to-dos you answer from Basecamp.** When the agent needs
   a choice, an approval or a login only you can give, it assigns you a to-do with the options
   and its recommendation. Your comment is the answer; the agent completes the to-do once it
   has acted on it. To be asked somewhere else or another way, tell the agent.
