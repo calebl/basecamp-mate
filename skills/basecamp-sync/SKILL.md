@@ -18,7 +18,8 @@ to the owner while no firstmate session holds the home's lock and inbox notes wa
 with a `profile`: every run reads the agent login's Basecamp notifications and boosts and
 runs the reader for each thread that changed, so the captain's input arrives within about
 half a minute; it relays their @mentions and Replies to the login on anything it follows, and
-other comments there only after its `reply --awaiting`, marks
+other comments there only after its `reply --awaiting`, on a thread it made, or on a
+thread only it and one other person are in, marks
 handled notifications read, and records an `unmonitored` record when the captain does
 something nothing monitors). The other readers run as an hourly (to-do requests: 5-minute)
 repair sweep. `"listen"` and `sync.py listen`, the retired event listener, are ignored;
@@ -302,9 +303,10 @@ that read.
   document, someone else's to-do). A mention (an @mention, or a Basecamp Reply to your
   comment) is addressed to you; attachment-only comments right after it come as its
   `attachments`. A comment that only names you, with no @mention or Reply, does not arrive.
-  A thread comment arrives only on a thread you made (`why` `yours`) or as the first
+  A thread comment arrives only on a thread you made (`why` `yours`), as the first
   comment after your `reply --awaiting` there (`why` `awaiting`: the answer to your
-  question); every other comment on a followed thread is skipped, with a `skipped comment`
+  question), or on a thread only you and its author are in, counting its maker and
+  commenters (`why` `two-party`); every other comment on a followed thread is skipped, with a `skipped comment`
   line in `sync.log`. Handle it like a card `comment` (relay outside the main firstmate's
   home), and answer there with `sync.py reply --recording <comment id>`.
   When your reply on a followed thread asks something and the answer may come without an

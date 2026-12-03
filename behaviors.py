@@ -1820,7 +1820,8 @@ def inbox_note(rec, account, project):
         facts = ["addressed to you" if kind == "mention" else
                  "the first comment there after your reply that awaited an answer (reply --awaiting); "
                  "the thread no longer awaits one" if rec.get("why") == "awaiting" else
-                 "on something you made" if rec.get("why") == "yours" else "on something you follow"]
+                 "on something you made" if rec.get("why") == "yours" else
+                 "on a thread of only you and them" if rec.get("why") == "two-party" else "on something you follow"]
         cmds, url = [f"sync.py reply --recording {rid} (answers there)"], rec.get("url")
     elif kind == "decision-step-done":
         rid = f"{rec.get('todo')}-{rec.get('step')}"

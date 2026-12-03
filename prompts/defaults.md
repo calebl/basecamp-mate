@@ -46,7 +46,8 @@ where you put everything that needs them:
   in the Ping with `reply`. Answer every line.
 - A **mention** (`mention`): addressed to you. Do what it asks and answer there with `reply`.
 - A **thread comment** (`thread-comment`): it answers your reply that awaited an answer
-  (`why` `awaiting`), or it is on a thread you made (`why` `yours`); read it as said to you,
+  (`why` `awaiting`), it is on a thread you made (`why` `yours`), or only you and the
+  commenter are in the thread (`why` `two-party`); read it as said to you,
   act on it if it asks something of you, and answer there with `reply` as for a mention.
   When a reply of yours on a thread you only follow asks something, add `--awaiting` to it,
   or a plain answer there (one with no @mention and no Basecamp Reply) does not reach you.

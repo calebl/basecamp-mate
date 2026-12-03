@@ -26,8 +26,9 @@ stay in UTC.
   `Kanban::Card`, `Todo`), `title`, `comment` (id), `question`, `url`, `text`, `at`, `why`.
   A listened-to person commented on a thread the agent follows that no other reader tracks
   (a card nothing mirrors, a document, someone else's to-do), and either it is the first
-  comment after the agent's `reply --awaiting` there (`"why": "awaiting"`) or the agent
-  made the thread (`"why": "yours"`); see "Followed threads" in [notifications.md](notifications.md).
+  comment after the agent's `reply --awaiting` there (`"why": "awaiting"`), the agent
+  made the thread (`"why": "yours"`), or the thread has only two people in it, the agent
+  and the commenter (`"why": "two-party"`); see "Followed threads" in [notifications.md](notifications.md).
   Answer with `sync.py reply
   --recording <comment>`, which comments on the thread.
 - `mention`: the same fields but `why`, for a comment that @mentions the agent or is a
