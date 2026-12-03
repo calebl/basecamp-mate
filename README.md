@@ -1,9 +1,11 @@
 # basecamp-mate
 
-**Run your AI agent from Basecamp.**
+**Run your firstmate agent from Basecamp.**
 
-Your agent asks you for decisions as Basecamp to-dos, answers you in chat, answers
-check-ins and posts reports, and you answer it from the Basecamp app on your phone.
+basecamp-mate is [firstmate](https://github.com/kunchenguid/firstmate)'s Basecamp adapter,
+for people who run firstmate. Your agent asks you for decisions as Basecamp to-dos,
+answers you in chat, answers check-ins and posts reports, and you answer it from the
+Basecamp app on your phone.
 
 **You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate),
 Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
@@ -60,10 +62,17 @@ requests. basecamp-mate uses that same CLI underneath, and is built for a differ
 | | `basecamp connect` | basecamp-mate |
 |---|---|---|
 | Agent runtime | A Claude Code session, or Claude Code, Codex or Pi started by the connector, with one worker per request | A firstmate home that runs a crew of agents |
+| Runs on | Linux and macOS | Linux |
 | How the agent signs in | A Basecamp agent connection (or a bot user's login) | An ordinary Basecamp person you invite |
-| Agent asks *you* for decisions | A reply in the thread asking you for a go, approved by your boost or @mention | By default, to-dos assigned to you, answered by comment; tell the agent to ask elsewhere |
+| What it needs from Basecamp | The account event feed, and an agent connection or a bot user | The agent's own login |
+| How fast it hears you | Seconds | About 30 seconds |
+| While your computer is off | Requests that arrive are not picked up later | It catches up on them when it is back |
+| Scheduled and repeating to-dos | Handed over when assigned | Done on the due date |
+| Agent asks *you* for decisions | No built-in decision to-dos; the agent asks in the thread | By default, to-dos assigned to you, answered by comment; tell the agent to ask elsewhere |
 | Recurring check-ins answered | — | Yes |
-| Backlog as cards, timesheets, Message Board reports | — | Opt-in |
+| Backlog as cards, timesheets | — | Opt-in |
+
+Not using firstmate? Use `basecamp connect`.
 
 ## Getting started
 
