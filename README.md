@@ -9,9 +9,10 @@ check-ins and posts reports, and you answer it from the Basecamp app on your pho
 Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
 and a Basecamp project with a separate Basecamp person for the agent.
 
-- **Decisions arrive as to-dos you answer from your phone.** When the agent needs a choice,
-  an approval or a login only you can give, it assigns you a to-do with the options and its
-  recommendation. Your comment is the answer; the agent completes the to-do once it has acted on it.
+- **By default, decisions arrive as to-dos you answer from your phone.** When the agent needs
+  a choice, an approval or a login only you can give, it assigns you a to-do with the options
+  and its recommendation. Your comment is the answer; the agent completes the to-do once it
+  has acted on it. To be asked somewhere else or another way, tell the agent.
 - **Chat with your agent.** Ask it something in the project's chat and it answers there.
   Turn on Pings and to-do requests, and you can also message it directly or assign it a
   to-do: it takes the work on, comments as it goes and completes the to-do when it is done.
@@ -60,7 +61,7 @@ requests. basecamp-mate uses that same CLI underneath, and is built for a differ
 |---|---|---|
 | Agent runtime | A Claude Code session, or Claude Code, Codex or Pi started by the connector, with one worker per request | A firstmate home that runs a crew of agents |
 | How the agent signs in | A Basecamp agent connection (or a bot user's login) | An ordinary Basecamp person you invite |
-| Agent asks *you* for decisions | A reply in the thread asking you for a go, approved by your boost or @mention | To-dos assigned to you, answered by comment |
+| Agent asks *you* for decisions | A reply in the thread asking you for a go, approved by your boost or @mention | By default, to-dos assigned to you, answered by comment; tell the agent to ask elsewhere |
 | Recurring check-ins answered | — | Yes |
 | Backlog as cards, timesheets, Message Board reports | — | Opt-in |
 
