@@ -33,6 +33,39 @@ and a Basecamp project with a separate Basecamp person for the agent.
   the firstmate home, optionally as a note in its inbox, and stays there until the agent
   has acted on it, so a crashed or stopped agent session loses nothing.
 
+## What the code does and what the prompts ask
+
+Some of the above is software that runs whether or not the agent cooperates; the rest is
+how the agent is told to behave, which you change by asking it.
+
+**Built into basecamp-mate** (`sync.py`, its tools and behaviors, the systemd timer):
+
+- Reading the agent's Basecamp notifications every 30 seconds, with per-thread cursors and
+  hourly repair sweeps, so input sent while the computer was off is picked up later.
+- Who gets through: the allow-lists of people it listens to, whose word authorizes, and
+  the automatic reply to anyone else.
+- Turning what it reads into records in `pending-comments.jsonl` and, with `--inbox`,
+  firstmate inbox notes; the optional session alert when notes wait with no session.
+- The 👀 and 👍 acknowledgement boosts.
+- The commands the agent uses to write: `reply`, `todo create|comment|complete`, `answer`,
+  `post-message`, `dismiss` and the rest, and the decision to-dos they track.
+- Relaying chat lines, Pings, to-dos assigned to the agent and check-in questions as they
+  come due, each only when its config key is on.
+- Release announcements, the backlog card mirror, timesheet posting and backups, each
+  opt-in.
+
+**Default agent behavior** (`prompts/base.md`, `prompts/defaults.md` copied into the home,
+and `skills/basecamp-sync/SKILL.md`; change it by asking the agent):
+
+- Asking you for decisions as to-dos assigned to you, with options and a recommendation,
+  and completing them once it has acted on your answer.
+- Answering every chat line and Ping, and taking on to-dos assigned to it, commenting as it
+  goes and completing them when done.
+- Answering each check-in question once a day, and carrying out an instruction in one.
+- What it posts to the Message Board, and when.
+- Acknowledging an inbox note only after acting on it.
+- Starting and stopping the timesheet clock on its work.
+
 ## What it looks like
 
 <!-- Screenshot slot 1: replace this block with docs/images/decision-todo.png -->
@@ -103,7 +136,7 @@ side, though requests made while the connector itself is down still are not pick
 basecamp-mate writes each request into the firstmate home: always to
 `pending-comments.jsonl`, and, with inbox notes on (`init --inbox`), as a note in the
 home's firstmate inbox, routed to the home that config names. A note stays in the inbox
-until the agent acknowledges it after acting on it, so if the agent session crashes or is
+until the agent acknowledges it, which its skill tells it to do only after acting on it, so if the agent session crashes or is
 stopped, the request waits there for the next session; the optional session alert tells you
 in chat when notes have waited with no session running.
 
