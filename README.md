@@ -1,9 +1,9 @@
 # basecamp-mate
 
-**Run your firstmate agent from Basecamp.**
+**The reliable Basecamp relay for firstmate.**
 
-basecamp-mate is [firstmate](https://github.com/kunchenguid/firstmate)'s Basecamp adapter,
-for people who run firstmate. It is built specifically to integrate firstmate with
+basecamp-mate is the reliable Basecamp relay for
+[firstmate](https://github.com/kunchenguid/firstmate), for people who run firstmate. It is built specifically to integrate firstmate with
 Basecamp, and does nothing without firstmate. Your agent asks you for decisions as
 Basecamp to-dos, answers you in chat, answers check-ins and posts reports, and you answer
 it from Basecamp.
@@ -29,6 +29,42 @@ and a Basecamp project with a separate Basecamp person for the agent.
 - **You decide who it listens to.** By default that is only you on a personal account, and
   everyone in your company on a team account. Anyone else who writes to it gets a short
   automatic reply, and what they wrote never reaches the agent.
+- **Requests wait for the agent, not the other way round.** Each request is written into
+  the firstmate home, optionally as a note in its inbox, and stays there until the agent
+  has acted on it, so a crashed or stopped agent session loses nothing.
+
+## What the code does and what the prompts ask
+
+Some of the above is software that runs whether or not the agent cooperates; the rest is
+how the agent is told to behave, which you change by asking it.
+
+**Built into basecamp-mate** (`sync.py`, its tools and behaviors, the systemd timer):
+
+- Reading the agent's Basecamp notifications every 30 seconds, with per-thread cursors and
+  hourly repair sweeps, so input sent while the computer was off is picked up later.
+- Who gets through: the allow-lists of people it listens to, whose word authorizes, and
+  the automatic reply to anyone else.
+- Turning what it reads into records in `pending-comments.jsonl` and, with `--inbox`,
+  firstmate inbox notes; the optional session alert when notes wait with no session.
+- The 👀 and 👍 acknowledgement boosts.
+- The commands the agent uses to write: `reply`, `todo create|comment|complete`, `answer`,
+  `post-message`, `dismiss` and the rest, and the decision to-dos they track.
+- Relaying chat lines, Pings, to-dos assigned to the agent and check-in questions as they
+  come due, each only when its config key is on.
+- Release announcements, the backlog card mirror, timesheet posting and backups, each
+  opt-in.
+
+**Default agent behavior** (`prompts/base.md`, `prompts/defaults.md` copied into the home,
+and `skills/basecamp-sync/SKILL.md`; change it by asking the agent):
+
+- Asking you for decisions as to-dos assigned to you, with options and a recommendation,
+  and completing them once it has acted on your answer.
+- Answering every chat line and Ping, and taking on to-dos assigned to it, commenting as it
+  goes and completing them when done.
+- Answering each check-in question once a day, and carrying out an instruction in one.
+- What it posts to the Message Board, and when.
+- Acknowledging an inbox note only after acting on it.
+- Starting and stopping the timesheet clock on its work.
 
 ## What it looks like
 
@@ -68,9 +104,9 @@ requests. basecamp-mate uses that same CLI underneath, and is built for a differ
 | What it needs from Basecamp | The account event feed, and an agent connection or a bot user | The agent's own login |
 | How fast it hears you | Seconds | About 30 seconds |
 | While your computer is off | Requests that arrive are not picked up later | It catches up on them when it is back |
-| Scheduled and repeating to-dos | Handed over when assigned | Configurable timing: asks when to do dated to-dos; repeating to-dos are done on the due date by default |
-| Agent asks *you* for decisions | No built-in decision to-dos; the agent asks in the thread | By default, to-dos assigned to you, answered by comment; tell the agent to ask elsewhere |
-| Recurring check-ins answered | — | Yes |
+| Where requests are delivered | Handed to a live session, or to a worker the connector starts | Written into the firstmate home (`pending-comments.jsonl`, and opt-in inbox notes that stay until acknowledged) |
+| Scheduled and repeating to-dos | Handed over when assigned | Relayed when assigned with the due date and repeat rule; the next occurrence of a repeating to-do is found and relayed |
+| Check-in questions | — | Relayed to the agent as they come due |
 | Backlog as cards, timesheets | — | Opt-in |
 
 Not using firstmate? Use `basecamp connect`.
@@ -90,6 +126,19 @@ through, Basecamp refused the event-feed reader's saved position, and a comment 
 that never reached it; the notification for that comment arrived in 5 seconds. To be fair on
 speed: `basecamp connect` now uses a newer live stream that is faster than that, and faster
 than basecamp-mate's 30-second check.
+
+### Why it delivers into the firstmate inbox
+
+The second difference is where a request goes once it is read. `basecamp connect` hands
+each request to a live agent session (or to a worker it starts itself); its in-progress
+[session queue](https://github.com/basecamp/basecamp-cli/pull/1063) adds a queue on that
+side, though requests made while the connector itself is down still are not picked up.
+basecamp-mate writes each request into the firstmate home: always to
+`pending-comments.jsonl`, and, with inbox notes on (`init --inbox`), as a note in the
+home's firstmate inbox, routed to the home that config names. A note stays in the inbox
+until it is acknowledged, so if the agent session crashes or is stopped, the request
+waits there for the next session; the optional session alert tells you
+in chat when notes have waited with no session running.
 
 ### Future
 
