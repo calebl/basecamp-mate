@@ -3,7 +3,8 @@
 **Run your firstmate agent from Basecamp.**
 
 basecamp-mate is [firstmate](https://github.com/kunchenguid/firstmate)'s Basecamp adapter,
-for people who run firstmate. Your agent asks you for decisions as Basecamp to-dos,
+for people who run firstmate. It is built specifically to integrate firstmate with
+Basecamp, and does nothing without firstmate. Your agent asks you for decisions as Basecamp to-dos,
 answers you in chat, answers check-ins and posts reports, and you answer it from
 Basecamp.
 
@@ -73,6 +74,27 @@ requests. basecamp-mate uses that same CLI underneath, and is built for a differ
 | Backlog as cards, timesheets | — | Opt-in |
 
 Not using firstmate? Use `basecamp connect`.
+
+### Why it reads notifications instead of the event feed
+
+The biggest difference is catching up after downtime. `basecamp connect` listens to the
+account event feed, which its own docs call "not guaranteed delivery": anything that arrived
+before the connector started is dropped. basecamp-mate reads the agent's own Basecamp
+notifications (`/my/readings.json` and `/my/boosts.json`), which wait until they are read,
+and runs hourly repair sweeps. So nothing you send while the computer is off or asleep is
+lost; the agent picks it up when the computer is back.
+
+In a live test on 2026-10-04, the same owner actions showed up as notifications in 0.5 to
+11 seconds (polling every 10 seconds) and in the event feed in 31 to 40 seconds. Partway
+through, Basecamp refused the event-feed reader's saved position, and a comment posted after
+that never reached it; the notification for that comment arrived in 5 seconds. To be fair on
+speed: `basecamp connect` now uses a newer live stream that is faster than that, and faster
+than basecamp-mate's 30-second check.
+
+### Future
+
+The goal is to retire basecamp-mate once `basecamp connect` is as reliable, including
+catching up on what arrived while the computer was off, and to move to it then.
 
 ## Getting started
 
