@@ -205,7 +205,12 @@
   move the cursor. `sync.py reply --recording <comment id>` answers one with a comment on
   the to-do (Markdown) and removes the 👀; `sync.py todo comment --todo <key or id>
   --body-file <file>` posts any other comment; `sync.py todo complete --todo <key or id>`
-  completes it, after which its comments are no longer read. `sync.py todo show --todo <key
+  completes it, after which its comments are no longer read. The owner's comment or boost
+  on the to-do is the answer, and with notifications on it reaches the agent in about half
+  a minute. The agent completes the to-do once it has acted on that answer, not when the
+  answer arrives. A completion Basecamp does not show (see *No write fails silently*
+  above) exits 1 with a clear message and a FAILED line; the command does not retry it,
+  so the agent fixes the cause and runs it again. `sync.py todo show --todo <key
   or id>` prints it as Basecamp has it now (open, assigned to the acting login, due date,
   repetition rule), reading only. `sync.py todo track --key
   <key> --todo <id> [--project <id>]` adopts a to-do made some other way, in any project:
