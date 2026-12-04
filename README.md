@@ -4,9 +4,9 @@
 
 basecamp-mate is [firstmate](https://github.com/kunchenguid/firstmate)'s Basecamp adapter,
 for people who run firstmate. It is built specifically to integrate firstmate with
-Basecamp, and does nothing without firstmate. Your agent asks you for decisions as Basecamp to-dos,
-answers you in chat, answers check-ins and posts reports, and you answer it from
-Basecamp.
+Basecamp, and does nothing without firstmate. Your agent asks you for decisions as
+Basecamp to-dos, answers you in chat, answers check-ins and posts reports, and you answer
+it from Basecamp.
 
 **You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate),
 Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
