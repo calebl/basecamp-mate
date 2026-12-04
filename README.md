@@ -1,9 +1,9 @@
 # basecamp-mate
 
-**The reliable Basecamp connector for firstmates.**
+**The reliable Basecamp relay for firstmate.**
 
-basecamp-mate is the reliable Basecamp connector for
-[firstmates](https://github.com/kunchenguid/firstmate), for people who run firstmate. It is built specifically to integrate firstmate with
+basecamp-mate is the reliable Basecamp relay for
+[firstmate](https://github.com/kunchenguid/firstmate), for people who run firstmate. It is built specifically to integrate firstmate with
 Basecamp, and does nothing without firstmate. Your agent asks you for decisions as
 Basecamp to-dos, answers you in chat, answers check-ins and posts reports, and you answer
 it from Basecamp.
