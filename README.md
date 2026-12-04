@@ -29,6 +29,9 @@ and a Basecamp project with a separate Basecamp person for the agent.
 - **You decide who it listens to.** By default that is only you on a personal account, and
   everyone in your company on a team account. Anyone else who writes to it gets a short
   automatic reply, and what they wrote never reaches the agent.
+- **Requests wait for the agent, not the other way round.** Each request is written into
+  the firstmate home, optionally as a note in its inbox, and stays there until the agent
+  has acted on it, so a crashed or stopped agent session loses nothing.
 
 ## What it looks like
 
@@ -90,6 +93,19 @@ through, Basecamp refused the event-feed reader's saved position, and a comment 
 that never reached it; the notification for that comment arrived in 5 seconds. To be fair on
 speed: `basecamp connect` now uses a newer live stream that is faster than that, and faster
 than basecamp-mate's 30-second check.
+
+### Why it delivers into the firstmate inbox
+
+The second difference is where a request goes once it is read. `basecamp connect` hands
+each request to a live agent session (or to a worker it starts itself); its in-progress
+[session queue](https://github.com/basecamp/basecamp-cli/pull/1063) adds a queue on that
+side, though requests made while the connector itself is down still are not picked up.
+basecamp-mate writes each request into the firstmate home: always to
+`pending-comments.jsonl`, and, with inbox notes on (`init --inbox`), as a note in the
+home's firstmate inbox, routed to the home that config names. A note stays in the inbox
+until the agent acknowledges it after acting on it, so if the agent session crashes or is
+stopped, the request waits there for the next session; the optional session alert tells you
+in chat when notes have waited with no session running.
 
 ### Future
 
