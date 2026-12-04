@@ -104,9 +104,9 @@ requests. basecamp-mate uses that same CLI underneath, and is built for a differ
 | What it needs from Basecamp | The account event feed, and an agent connection or a bot user | The agent's own login |
 | How fast it hears you | Seconds | About 30 seconds |
 | While your computer is off | Requests that arrive are not picked up later | It catches up on them when it is back |
-| Scheduled and repeating to-dos | Handed over when assigned | Configurable timing: asks when to do dated to-dos; repeating to-dos are done on the due date by default |
-| Agent asks *you* for decisions | No built-in decision to-dos; the agent asks in the thread | By default, to-dos assigned to you, answered by comment; tell the agent to ask elsewhere |
-| Recurring check-ins answered | — | Yes |
+| Where requests are delivered | Handed to a live session, or to a worker the connector starts | Written into the firstmate home (`pending-comments.jsonl`, and opt-in inbox notes that stay until acknowledged) |
+| Scheduled and repeating to-dos | Handed over when assigned | Relayed when assigned with the due date and repeat rule; the next occurrence of a repeating to-do is found and relayed |
+| Check-in questions | — | Relayed to the agent as they come due |
 | Backlog as cards, timesheets | — | Opt-in |
 
 Not using firstmate? Use `basecamp connect`.
@@ -136,8 +136,8 @@ side, though requests made while the connector itself is down still are not pick
 basecamp-mate writes each request into the firstmate home: always to
 `pending-comments.jsonl`, and, with inbox notes on (`init --inbox`), as a note in the
 home's firstmate inbox, routed to the home that config names. A note stays in the inbox
-until the agent acknowledges it, which its skill tells it to do only after acting on it, so if the agent session crashes or is
-stopped, the request waits there for the next session; the optional session alert tells you
+until it is acknowledged, so if the agent session crashes or is stopped, the request
+waits there for the next session; the optional session alert tells you
 in chat when notes have waited with no session running.
 
 ### Future
