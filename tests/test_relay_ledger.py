@@ -170,7 +170,7 @@ class Outcomes(Ledger):
         s = sync.Sync(self.home, os.path.join(self.cfgdir, "config.json"), runner=gone)
         self.assertTrue(s.dismiss(2))
         self.assertEqual(len(self.ledger("dismissed")), 1)
-        self.assertIn("dismiss 2: the recording was not found", self.log())
+        self.assertIn("dismiss 2: 👀 boost 906 was already gone (not found)", self.log())
 
 
 def write(path, evs):

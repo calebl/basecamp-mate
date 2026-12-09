@@ -81,6 +81,9 @@ class WrongLogin(RuntimeError):
 
 
 class Tools:
+    # Seconds remove_eyes waits before reading the boosts back again, while Basecamp's list lags a delete: 3 reads in ~5s.
+    REMOVED_BOOST_WAITS = (2, 3)
+
     def __init__(self, home, config_path, dry=False, runner=subprocess.run):
         self.home = os.path.abspath(home)
         self.config_path = os.path.abspath(config_path)
@@ -2535,16 +2538,30 @@ class Tools:
     def remove_eyes(self, rid, bucket=None, answer=None, what="reply"):
         """Take the acting user's read acknowledgement (👀, or the config's "acknowledge" "read") off `rid`, except the
         boost with id `answer`, the one that answered `rid`; `what` (the command) starts each log line. When it removed any,
-        it reads the boosts back and raises if Basecamp still shows one of them."""
+        it reads the boosts back and raises if Basecamp still shows one of them. Basecamp's boost list can lag a delete,
+        so the read-back is tried again after each wait in REMOVED_BOOST_WAITS before it raises. A delete that answers
+        not_found is about that boost only: it is already gone, so it counts as removed and is not read back."""
         emoji = self.read_ack()
         removed = []
         for b in self.boosts_by(self.acting_id(), rid, emoji, bucket):
             if answer is not None and b.get("id") == answer:
                 continue
-            self.bc("api", "delete", f"/buckets/{bucket or self.project}/boosts/{b.get('id')}.json")
+            try:
+                self.bc("api", "delete", f"/buckets/{bucket or self.project}/boosts/{b.get('id')}.json")
+            except BasecampError as e:
+                if e.code != "not_found":
+                    raise
+                self.log(f"{what} {rid}: {emoji} boost {b.get('id')} was already gone (not found)")
+                continue
             removed.append(b.get("id"))
             self.log(f"{what} {rid}: removed {emoji} boost {b.get('id')}")
-        left = [b.get("id") for b in self.boosts_by(self.acting_id(), rid, emoji, bucket) if b.get("id") in removed] if removed else []
+        left = []
+        for wait in (0, *self.REMOVED_BOOST_WAITS) if removed else ():
+            if wait:
+                time.sleep(wait)
+            left = [b.get("id") for b in self.boosts_by(self.acting_id(), rid, emoji, bucket) if b.get("id") in removed]
+            if not left:
+                break
         if left:
             raise RuntimeError(f"{what} {rid}: Basecamp still shows {emoji} boost {', '.join(map(str, left))} after removing it")
 
