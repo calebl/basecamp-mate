@@ -46,6 +46,11 @@ class Base(ToolBase):
         # A home whose decision to-dos are made outside `todo create`, in a list of another project: "todos": {} is
         # enough to track and complete them
         self.cfg(todos={})
+        # remove_eyes waits between read-backs while Basecamp's boost list lags; the tests record the waits, not sleep
+        self.slept = []
+        sleep = unittest.mock.patch("tools.time.sleep", side_effect=self.slept.append)
+        sleep.start()
+        self.addCleanup(sleep.stop)
         self.stub.todo_records[str(TODO)] = {"id": TODO, "content": "Merge?", "completed": False, "status": "active",
                                              "parent": {"id": LIST, "type": "Todolist"}, "creator": {"id": ACTING}}
 
@@ -505,6 +510,53 @@ class ReplyReadBack(Base):
         self.stub.boosts["1"] = [{"id": 5, "booster": {"id": ACTING}, "content": "👀"}]
         self.sync().remove_eyes(1)
         self.assertEqual(self.stub.boosts["1"], [])
+        self.assertEqual(self.slept, [])
+
+    def lagging(self, stale):
+        """A Tools whose boost list still shows a deleted boost for the next `stale` reads, as Basecamp's lag does."""
+        real = self.stub.__call__
+        shown = {"left": 0, "boosts": []}
+
+        def lag(cmd, **kw):
+            if "delete" in cmd:
+                shown["boosts"], shown["left"] = list(self.stub.boosts["1"]), stale
+                return real(cmd, **kw)
+            if "get" in cmd and any(str(a).endswith("/recordings/1/boosts.json") for a in cmd) and shown["left"]:
+                shown["left"] -= 1
+                return SimpleNamespace(stdout=json.dumps({"ok": True, "data": shown["boosts"]}), stderr="", returncode=0)
+            return real(cmd, **kw)
+        s = self.sync()
+        s.run = lag
+        return s
+
+    def test_a_removed_read_boost_basecamp_lists_late_is_read_again_until_gone(self):
+        self.stub.boosts["1"] = [{"id": 5, "booster": {"id": ACTING}, "content": "👀"}]
+        self.lagging(2).remove_eyes(1)  # the first two read-backs still list boost 5
+        self.assertEqual(self.stub.boosts["1"], [])
+        self.assertEqual(self.slept, [2, 3])
+        self.assertNotIn("still shows", self.log())
+
+    def test_a_read_boost_basecamp_lists_past_every_wait_fails(self):
+        self.stub.boosts["1"] = [{"id": 5, "booster": {"id": ACTING}, "content": "👀"}]
+        with self.assertRaises(RuntimeError) as e:
+            self.keep_boosts().remove_eyes(1)
+        self.assertIn("still shows 👀 boost 5 after removing it", str(e.exception))
+        self.assertEqual(self.slept, [2, 3])
+
+    def test_a_read_boost_whose_delete_is_not_found_counts_as_removed(self):
+        self.stub.boosts["1"] = [{"id": 5, "booster": {"id": ACTING}, "content": "👀"}]
+        real = self.stub.__call__
+
+        def gone(cmd, **kw):
+            if "delete" in cmd:  # already deleted: Basecamp answers 404 for that boost id
+                return SimpleNamespace(stdout=json.dumps({"ok": False, "code": "not_found", "error": "Not found"}),
+                                       stderr="", returncode=1)
+            return real(cmd, **kw)
+        s = self.sync()
+        s.run = gone
+        s.remove_eyes(1)  # boost 5 is still listed, but its own 404 says it is gone
+        self.assertIn("👀 boost 5 was already gone (not found)", self.log())
+        self.assertEqual(self.slept, [])
 
 
 if __name__ == "__main__":
