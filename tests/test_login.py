@@ -143,7 +143,8 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(len(self.home.lines), 1, self.home.lines)
         self.assertIn("login: restored", self.home.lines[0])
         self.assertIn("put back profile:firstmate", self.home.lines[0])
-        self.assertNotIn("r1", "".join(self.home.lines))  # no token in the log
+        # no token in the log; as a whole word, since the line's random temp path can hold "r1" (e.g. ms49r11u)
+        self.assertNotRegex("".join(self.home.lines), r"\br1\b")
         self.assertNotIn("r1", open(os.path.join(self.cred_dir, login.VERIFIED)).read())  # fingerprints only
 
     def test_an_operator_signed_in_to_the_profile_is_never_backed_up_or_restored(self):
