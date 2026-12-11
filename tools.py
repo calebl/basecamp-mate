@@ -60,6 +60,9 @@ BLOCKED_REPLY = "Sorry, I can't act on this: I only take requests from the peopl
 # The CLI's notice on a list it cut short ("Showing 100 of 105 results (use --all for complete list)").
 TRUNCATED = re.compile(r"Showing (\d+) of (\d+) results")
 
+# Where an Infinitary inbox event says it came from (`infinitary-axi note --source`).
+INFINITARY_SOURCE = "basecamp-mate"
+
 # Logged once when a request's to-do, card or step refetch answers not_found: final for that record, never retried.
 NOT_FOUND = "not found (deleted, or out of this login's reach)"
 
@@ -588,6 +591,32 @@ class Tools:
             return json.loads(r.stdout).get("outcome")
         except ValueError:
             return None
+
+    def infinitary_note(self, axi, request_id, body):
+        """Drop `body` as one event in Infinitary's inbox with its owner's own command, `infinitary-axi note`.
+
+        The event wakes Infinitary's first mate through the Infinitary Inbox events rule.
+        Idempotent by `request_id`: a repeat records nothing new and answers the first
+        event (`duplicate`). Returns the receipt ({"event", "recorded", "listening"},
+        and "duplicate" on a repeat); raises on any failure, which a retry with the same
+        request id repairs: the command missing, Infinitary closed (NO_CHANNEL), its
+        command switched off, or an answer that is not a receipt.
+        """
+        cmd = [axi, "note", "--request-id", request_id, "--source", INFINITARY_SOURCE, "--json", "--", body]
+        try:
+            r = self.run(cmd, capture_output=True, text=True, timeout=60)
+        except FileNotFoundError:
+            raise RuntimeError(f"{axi} was not found: set the config's \"inbox\" \"axi\" to the full path of a copy of "
+                               "infinitary-axi (docs/infinitary.md)") from None
+        if r.returncode != 0:
+            raise RuntimeError(f"infinitary-axi note exited {r.returncode}: {(r.stdout + r.stderr).strip()[:300]}")
+        try:
+            receipt = json.loads(r.stdout)
+        except ValueError:
+            receipt = None
+        if not isinstance(receipt, dict) or not receipt.get("event"):
+            raise RuntimeError(f"infinitary-axi note answered no receipt: {(r.stdout + r.stderr).strip()[:300]}")
+        return receipt
 
     def session_holder(self, fm_home):
         """The pid holding firstmate home `fm_home`'s primary session lock, or None when no live process holds it.
