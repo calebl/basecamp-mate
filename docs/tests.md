@@ -211,3 +211,18 @@ test sync) and `doctor` (a healthy home and each failure: no config, a locked ke
 expired login, a missing column, a stopped timer, a leftover listener, the unread cap, a
 failed or stale sync, an unregistered wake check, a missing home, two homes taking to-dos
 account-wide with one login) with the CLIs, `systemctl` and `run.sh` stubbed.
+`tests/test_infinitary.py` covers the Infinitary target with `infinitary-axi` stubbed: each
+new record noted once with its request id and source and the agent's records' `start` kept,
+the note's commands named as MCP actions (the request ids, facts and what someone wrote
+unchanged, a participant's record offering no completion), Infinitary closed, its command
+off, missing or answering no receipt (logged once, retried in order, `down` kept and
+cleared), no rule listening (logged once, `unheard` kept and cleared), a replay recorded
+once, a dry run, a firstmate home switching over, the config's refusals, the session alert
+for each cause and its clearing, `init --infinitary` (the full path recorded, no wake check,
+refusals) and `doctor`'s Infinitary checks (one read, each problem's fix, the MCP line).
+`tests/test_mcp_server.py` covers `mcp_server.py`: the MCP handshake and protocol versions,
+notifications, batches and errors, the tool list (every action a note names, reads marked
+read-only), each action's `sync.py` command and private body file, a failed or slow
+command as a tool error, argument checks before anything runs, `pending` and `done` (from
+where delivery began, each record once, only known ids), `guide`, and the real server
+answering on stdout and nothing else.

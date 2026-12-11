@@ -53,7 +53,8 @@ policy. Each does one thing to the configured account and project:
 | `sync.py timesheet start\|stop\|post` | command | starts or stops counting the agent's active time on a key (a to-do or card, and the Claude Code transcripts the work is in; local state only), or posts the finished days now (`--dry-run` prints them) (see [Timesheets](timesheets.md)) |
 | transcript reader and timesheet entry | reader, primitive | reads the event times of Claude Code transcripts (local files only); reads the agent's timesheet entries on a to-do or card for a day (`basecamp timesheet item`) and logs one (`basecamp timesheet entry create`) |
 | `sync.py unmonitored list\|handle\|forget` | command | lists the unmonitored-event keys, marks one handled with the owner's decision, or drops one so it is raised again |
-| inbox note | primitive | queues a note in a firstmate home's inbox through its `bin/fm-inbox.sh note --request-id` |
+| inbox note | primitive | queues a note in a firstmate home's inbox through its `bin/fm-inbox.sh note --request-id`, or drops one into Infinitary's inbox with `infinitary-axi note --request-id` |
+| `mcp_server.py` (`sync.py mcp`) | command | the MCP server Infinitary's first mate uses: `pending`, `done` and `guide`, and each command above as an action that runs it (see [Infinitary](infinitary.md)) |
 | card, Message Board and boost primitives | primitive | create, update, move, assign and unassign a card; post a board message; add an acknowledgement boost |
 
 A reader polls and appends what it finds to `pending-comments.jsonl`, once each, keeping a
@@ -89,8 +90,8 @@ Without `notifications` (no `profile`, or `"notifications": false`) those five r
 | `assigned-steps` | `assigned_steps` | `--assigned-steps` | the to-do request readers for card steps assigned to the agent, then the comments on their cards that concern the agent (5 min) | as `assigned-todos`; `todo comment` comments on the card; `todo complete` checks the step off |
 | `reports` | `message_board` | `--reports` | comment and boost readers on the agent's messages (hourly sweep) | `post-message`; `reply` to feedback |
 | `pings` | `pings` | `--pings` | Ping reader (hourly sweep) | `reply` to each line, in the Ping |
-| `inbox-delivery` | `inbox` | `--inbox` | deliver each new pending record as a firstmate inbox note | handle the note, then `fm-inbox.sh drain --ack` |
-| `session-alert` | `session_alert` | `--session-alert [MINUTES]` (with `--inbox`; setup asks) | tell the owner once in chat when no firstmate session holds the lock while inbox notes wait (each minute) | start the session again |
+| `inbox-delivery` | `inbox` | `--inbox`, or `--infinitary [PATH]` | deliver each new pending record as a firstmate inbox note, or as a note in Infinitary's inbox | handle the note, then `fm-inbox.sh drain --ack` (Infinitary: `pending`, then `done`) |
+| `session-alert` | `session_alert` | `--session-alert [MINUTES]` (with `--inbox` or `--infinitary`; setup asks) | tell the owner once in chat when no firstmate session holds the lock while inbox notes wait, or when Infinitary takes no notes or no rule listens (each minute) | start the session (or Infinitary) again |
 | `backup` | `backup` | `--backup <Docs & Files folder URL>` (setup keeps an existing one) | upload the config, state files and `defaults.md` that changed to the folder, one latest copy of each (daily) | `sync.py backup` to back up now |
 | `timesheet` | `timesheet` | `--timesheet` (a re-run keeps an existing setting) | post the agent's active time per to-do or card per finished day to its timesheet, once (hourly) | `timesheet start` when work starts, `timesheet stop` when it ends; tell the captain about a refused project |
 | `blocked-replies` | `blocked` | default for a new home (`--blocked-reply <text>`; `--no-blocked-reply` to leave off; a re-run keeps an existing setting) | none of its own: the readers post the automatic reply to a blocked sender; the timer step only starts its clock | none: nothing a blocked sender writes reaches the agent |

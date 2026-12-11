@@ -6,7 +6,10 @@ file credential store, so a locked system keyring cannot hang it), the project a
 dock tools the config uses, each mirrored card table and its columns, the agent's
 notifications (readable, and under Basecamp's 100 unread), that email-keyed participants
 can admit anyone (the login sees email addresses), the background timer (and that the
-retired event listener is gone), the last sync, and the wake check; across the homes
+retired event listener is gone), the last sync, and the wake check (for a home whose
+config hands records to Infinitary, "inbox" "target": "infinitary": that Infinitary's
+command is found and answers, that notes reach it and a rule listens, and the line that
+adds basecamp-mate's MCP server, in place of the firstmate home and wake checks); across the homes
 checked, that no two watch the same project, Pings or account-wide to-do requests with
 the same Basecamp login (runs.py). A check whose prerequisite failed is
 skipped. Each problem is printed with the exact fix; the exit status is 1 when anything
@@ -19,10 +22,11 @@ expired sign-in is renewed the way each sync run renews it.
 import argparse, calendar, json, os, re, shlex, shutil, subprocess, sys, time
 
 import init_home, runs
-from behaviors import COLUMNS, holds_secret
+from behaviors import COLUMNS, holds_secret, inbox_target
 from init_home import CHECK, CHECK_ID, CHECK_INBOX, unit_name
 from setup_home import MIN_BASECAMP, Basecamp, INSTALL_CLI, cli_version, default_home
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 STALE_MINUTES = 20  # the timer logs at least every 5 minutes (the card mirror's slot); this many without a line: not running
 UNREAD_CAP = 100  # Basecamp lists at most this many unread notifications
 SETUP = "basecamp-mate setup"
@@ -344,6 +348,8 @@ class Doctor:
         if "duplicate run" in low:
             return ("Fix: another home here watches the same Basecamp with this sign-in, so only one may run; see\n"
                     "     basecamp-mate status  and turn the other home's timer off, or set \"allow_duplicate\": true to run both.")
+        if "infinitary" in low:
+            return "Fix: see the Infinitary checks below; docs/infinitary.md has the steps."
         if "tasks-axi" in low:
             return "Fix: install tasks-axi (the card mirror reads the task list with it), or turn the card mirror off with  " + SETUP
         return "Fix: read the lines before it in sync.log; if it keeps failing, run  " + SETUP + "  again."
@@ -361,6 +367,74 @@ class Doctor:
         else:
             self.ok("the wake check is registered")
 
+    @staticmethod
+    def target(home, config):
+        """The config's inbox target, ("infinitary", <infinitary-axi>) or ("firstmate", <home>), read before the config
+        check so an Infinitary home is not asked to be a firstmate home; None when unreadable (the config check says why)."""
+        try:
+            with open(config) as f:
+                return inbox_target(json.load(f), home)
+        except Exception:
+            return None
+
+    def state_home(self, home):
+        """An Infinitary home is any folder of the owner's that holds the config and state."""
+        if not os.path.isdir(home):
+            self.bad(f"{home} does not exist.", f"Fix: run  sync.py init <project URL> --infinitary ... --home {home}  again "
+                                                "(docs/infinitary.md).")
+            return False
+        self.ok(f"Infinitary home {home} (config and state)")
+        return True
+
+    def infinitary(self, home, config, axi):
+        """Infinitary's command answers (the app is open and the command on), notes reach it and wake its first mate,
+        and the line that adds basecamp-mate's MCP server. Its only call is `infinitary-axi receipts`, a read."""
+        path = axi if os.sep in axi else self.which(axi)
+        if not path or not os.path.isfile(path) or not os.access(path, os.X_OK):
+            self.bad(f"Infinitary's command {axi} was not found, so basecamp-mate cannot hand Basecamp messages to "
+                     "Infinitary (they wait, and are sent once it is found).",
+                     "Fix: copy infinitary-axi out of Infinitary to a folder of your own and name its full path in the "
+                     f"settings, as docs/infinitary.md says:\n     \"inbox\": {{\"target\": \"infinitary\", \"axi\": "
+                     f"\"<full path>\"}}  in  {config}\n     (a package install has it at /usr/bin/infinitary-axi)")
+            return
+        if os.sep not in axi:
+            self.bad(f"The settings name Infinitary's command only as {axi}; the background timer may not find it on its "
+                     "PATH.", f"Fix: name its full path in {config}:  \"axi\": \"{path}\"")
+        try:
+            r = self.run([path, "receipts", "--json"], capture_output=True, text=True, timeout=30)
+            said, code = (r.stdout + r.stderr).strip(), r.returncode
+        except (OSError, subprocess.TimeoutExpired) as e:
+            said, code = f"{type(e).__name__}: {e}", None
+        if code == 0:
+            self.ok(f"Infinitary is open and its command answers ({path})")
+        elif "NO_CHANNEL" in said:
+            self.bad("Infinitary is not open, so Basecamp messages wait for it (they are sent once it is).",
+                     "Fix: open Infinitary (or start its service), then run  basecamp-mate doctor  again.")
+        elif " is off" in said:
+            self.bad("The Infinitary command is off in Infinitary, so it takes no notes (Basecamp messages wait).",
+                     "Fix: in Infinitary, open Settings → Integrations and turn the Infinitary command on.")
+        else:
+            self.bad(f"Infinitary's command did not answer: {said[:300] or f'exit {code}'}",
+                     f"Fix: run  {path} receipts  yourself and fix what it says; docs/infinitary.md has the steps.")
+        inbox = {}
+        try:
+            with open(os.path.join(os.path.dirname(config), "inbox.json")) as f:
+                inbox = json.load(f) or {}
+        except (OSError, ValueError):
+            pass
+        if inbox.get("down"):
+            self.bad(f"Notes have not reached Infinitary since {inbox['down'].get('since')}: {inbox['down'].get('error')}",
+                     "Fix: fix what the checks above say; every sync run retries the waiting notes in order.")
+        if inbox.get("unheard"):
+            self.bad(f"Infinitary records the notes, but since {inbox['unheard'].get('since')} no turned-on rule listens to "
+                     "its inbox, so nothing wakes its first mate.",
+                     "Fix: in Infinitary, open Settings → Automation and turn the Infinitary Inbox events rule on.")
+        runs = " ".join(shlex.quote(a) for a in (sys.executable, os.path.join(HERE, "mcp_server.py"), "--home", home,
+                                                  "--config", config))
+        self.skip("Infinitary's first mate answers through basecamp-mate's MCP server; add it once in Infinitary, "
+                  "Settings → Integrations → MCP server, named basecamp-mate, running:\n"
+                  f"      {runs}")
+
     def main(self, home=None, config=None):
         self.out("basecamp-mate doctor")
         cli_ok, sd_ok = self.tools()
@@ -371,7 +445,9 @@ class Doctor:
         watching = []  # (home, cfg) of each home whose config loaded, for the overlap check
         for h, c in homes:
             self.out(f"\n{h}")
-            if not self.home(h):
+            target = self.target(h, c)
+            infinitary = target is not None and target[0] == "infinitary"
+            if not (self.state_home(h) if infinitary else self.home(h)):
                 continue
             cfg = self.config(h, c)
             if cfg is None:
@@ -388,7 +464,10 @@ class Doctor:
             if sd_ok:
                 self.services(h, c, cfg)
             self.last_sync(c)
-            self.wake_check(h, cfg)
+            if infinitary:
+                self.infinitary(h, c, target[1])
+            else:
+                self.wake_check(h, cfg)
         self.overlaps(watching)
         self.out("\n" + (f"{self.problems} problem(s) found; fix them in order, then run  basecamp-mate doctor  again."
                          if self.problems else "Everything looks good."))

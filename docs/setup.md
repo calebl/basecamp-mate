@@ -68,7 +68,11 @@ nothing. `--no-releases` leaves `releases` out. `--advisories <owner/name>` (rep
 adds `"advisories": {"repos": [...]}`. `--inbox` adds `"inbox": {}` and installs
 the failures-only wake check. `--session-alert [MINUTES]` (with `--inbox`) adds
 `"session_alert": {"chat": <the dock's first chat>, "after_minutes": MINUTES}` (default 15),
-refusing when the dock has no chat. `--listen` is still accepted and does nothing (notifications
+refusing when the dock has no chat. `--infinitary [PATH]` hands records to Infinitary's first
+mate instead: `"inbox": {"target": "infinitary", "axi": <the full path to infinitary-axi>}`
+(PATH, else the one on `PATH`; refused when there is none), with the card mirror off, no wake
+check, and `--home` any folder for the config and state; `--timesheet` is refused with it
+(see [Infinitary](infinitary.md)). `--listen` is still accepted and does nothing (notifications
 replaced the event listener); a config that differs from the discovered one only in a
 `"listen"` key is rewritten without it, no `--force` needed, unless that key still holds
 `"unmonitored": false`. `--pings` adds
@@ -131,7 +135,11 @@ and fewer than Basecamp's 100 unread), the timer units (installed, pointing at f
 exist, enabled and active) and a leftover listener service, the last `sync.log` line
 (FAILED, or older than 20 minutes; a `FAILED duplicate run` names `basecamp-mate status`),
 the wake check's registration, and, with `participants` domains, that the login sees anyone's
-email address; then, across the homes checked, that no two watch the same project, Pings,
+email address. For a home with the Infinitary target it checks the folder in place of the
+firstmate home, and in place of the wake check: that `infinitary-axi` is found and named by
+its full path, that Infinitary is open and its command on (`infinitary-axi receipts --json`, a
+read), that notes reach it and a rule listens, and it prints the line that adds the MCP server
+([Infinitary](infinitary.md)). Then, across the homes checked, that no two watch the same project, Pings,
 account-wide to-do requests or account-wide mentions with the same login (unless all set `"allow_duplicate"`). Each
 problem prints with its fix; it exits 1 when anything is broken.
 

@@ -51,10 +51,14 @@ or by hand from
   captain's Basecamp time zone (their profile's `time_zone`) is used, and UTC when that
   can't be read.
 - `inbox` (optional): `{}` or `{"fm_home": "<firstmate home>"}`: deliver each new pending
-  record as a note in that home's inbox (default: the `--home`).
+  record as a note in that home's inbox (default: the `--home`). `{"target": "infinitary",
+  "axi": "<full path to infinitary-axi>"}` instead drops each one into Infinitary's inbox,
+  which wakes Infinitary's first mate; it needs `"cards": false` and no `timesheet`, and
+  `"axi"` defaults to the `infinitary-axi` on `PATH` (see [Infinitary](infinitary.md)).
 - `session_alert` (optional, needs `inbox`): `{"chat": <chat id>, "after_minutes": 15}`: post
   one line to the owner in that chat once no firstmate session holds that home's lock while
-  an inbox note has waited `after_minutes`.
+  an inbox note has waited `after_minutes`. With the Infinitary target, once Infinitary has
+  taken no notes, or no rule has listened to its inbox, for `after_minutes`.
 - `notifications` (optional): on whenever `profile` is set. `false` turns it off;
   `{"mark_read": false}` leaves handled notifications unread; `{"unmonitored": false}`
   turns off `unmonitored` records. See [Notifications](notifications.md).
@@ -126,8 +130,9 @@ claim, in `~/.local/state/basecamp-mate/runs/`; see [One home per project and lo
 | `releases.json` | the script | GitHub repo -> when the watch started (`since`), the tags seeded then, and the tags announced (tag -> message id) |
 | `chats.json` | the script (and `sync.py watch`) | chat id -> line cursor, captured question lines, acknowledgement boosts queued and done, questions replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line) (a chat nothing relays holds only the mentions recorded there); for a chat in another project, its `bucket` and `project_name`; for a watched chat, `watch` (`after`, `until`, `since`) |
 | `checkins.json` | the script | check-in question id -> dates recorded as due (`recorded`) and dates answered (`answered`) |
-| `inbox.json` | the script | the line cursor of `pending-comments.jsonl` delivered to the inbox, and request ids whose failure was logged |
-| `session-alert.json` | the script | the session alert posted for the current outage (when, its line id, how many notes waited); empty while a session holds the lock |
+| `inbox.json` | the script | the line cursor of `pending-comments.jsonl` delivered to the inbox, and request ids whose failure was logged; with the Infinitary target also where its records start (`start`), and since when notes have failed (`down`, with the last error) or no rule has listened to Infinitary's inbox (`unheard`) |
+| `session-alert.json` | the script | the session alert posted for the current outage (when, its line id, how many notes waited, or with Infinitary its `reason`); empty while a session holds the lock |
+| `mcp-handled.json` | `mcp_server.py` | the records Infinitary's first mate marked handled with `done` (id -> when), so `pending` lists only the rest |
 | `messages.json` | the script | per agent message: comment cursor, owner comments recorded, acknowledgement boosts queued and done, comments replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line); boost counts and boosts seen on the messages and their comments |
 | `notifications.json` | the script | per notification id, its cursor (`unread_at` when last handled, empty while its first handling keeps failing); when it last read `/my/readings.json`; the boost ids seen in `/my/boosts.json`; ids whose mark-read failed, to retry |
 | `timer.json` | the script | when each behavior's timer step last ran (`ran`), for its cadence; while refused as a duplicate run, the homes it overlaps and when that was last logged (`duplicate`) |

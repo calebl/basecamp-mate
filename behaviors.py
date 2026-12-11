@@ -658,25 +658,69 @@ class BlockedReplies(Behavior):
         self.t.blocked_since()
 
 
-class InboxDelivery(Behavior):
-    """Deliver each new pending record to the firstmate inbox as a note: the wake for the agent.
+INFINITARY_AXI = "infinitary-axi"  # Infinitary's own command, found on PATH when the config names no "axi" path
 
-    "inbox": {} delivers to the --home's bin/fm-inbox.sh; {"fm_home": "<home>"} to another
-    home's. Records are delivered in order from a line cursor in inbox.json; the first
-    run starts at the records that existed when it began, so history is not delivered.
-    Each note's request id (basecamp-<kind>-<id>) makes a replay not a new note. A failed
-    note stops the run's delivery, is logged (FAILED once per request id, so the wake
-    check sees it) and retried next run; it never fails the sync. A dry run logs only.
+
+def inbox_target(cfg, home):
+    """Where inbox delivery hands records over, from config "inbox": ("firstmate", <firstmate home>) or ("infinitary",
+    <infinitary-axi path>); None when it is off. A malformed "inbox", or one the target cannot serve, raises ValueError."""
+    inbox = cfg.get("inbox")
+    if inbox is None:
+        return None
+    if inbox is not True and not isinstance(inbox, dict):
+        raise ValueError('config "inbox" must be {}, {"fm_home": "<firstmate home>"} or '
+                         '{"target": "infinitary", "axi": "<path to infinitary-axi>"}')
+    inbox = inbox if isinstance(inbox, dict) else {}
+    target = inbox.get("target", "firstmate")
+    if target == "firstmate":
+        if "axi" in inbox:
+            raise ValueError('config "inbox" "axi" goes with "target": "infinitary"')
+        return "firstmate", os.path.abspath(inbox.get("fm_home") or home)
+    if target != "infinitary":
+        raise ValueError('config "inbox" "target" must be "firstmate" (the default) or "infinitary"')
+    if "fm_home" in inbox:
+        raise ValueError('config "inbox" "fm_home" names a firstmate home; leave it out with "target": "infinitary"')
+    axi = inbox.get("axi", INFINITARY_AXI)
+    if not isinstance(axi, str) or not axi.strip():
+        raise ValueError('config "inbox" "axi" must be the path to infinitary-axi')
+    # Infinitary's first mate keeps no firstmate backlog and no Claude Code transcripts under a firstmate home.
+    if cfg.get("cards", bool(cfg.get("tables"))):
+        raise ValueError('config "inbox" "target": "infinitary" needs the card mirror off ("cards": false): it mirrors '
+                         "a firstmate backlog")
+    if cfg.get("timesheet") not in (None, False):
+        raise ValueError('config "timesheet" reads a firstmate crew\'s Claude Code transcripts; leave it out with '
+                         '"inbox" "target": "infinitary"')
+    return "infinitary", os.path.expanduser(axi.strip())
+
+
+class InboxDelivery(Behavior):
+    """Deliver each new pending record to the agent as a note: the wake for the agent.
+
+    "inbox": {} delivers to the --home's firstmate inbox through its bin/fm-inbox.sh;
+    {"fm_home": "<home>"} to another home's. {"target": "infinitary"} (with "axi": the path
+    to infinitary-axi, else the one on PATH) drops each note into Infinitary's inbox with
+    `infinitary-axi note`, which wakes Infinitary's first mate; it reads and answers the
+    records through basecamp-mate's MCP server (mcp_server.py). Records are delivered in
+    order from a line cursor in inbox.json; the first run starts at the records that
+    existed when it began, so history is not delivered. Each note's request id
+    (basecamp-<kind>-<id>) makes a replay not a new note. A failed note stops the run's
+    delivery, is logged (FAILED once per request id, so the wake check sees it) and
+    retried next run; it never fails the sync. With Infinitary, inbox.json also keeps
+    where the agent's records start ("start", for the MCP server's `pending`), since when
+    notes have failed ("down": Infinitary closed, its command off or missing) and since
+    when no turned-on rule listens to its inbox ("unheard": notes are recorded but wake
+    no one), each logged once as it starts and ends, for the session alert. A dry run
+    logs only.
     """
     name, keys = "inbox-delivery", ("inbox",)
 
     def __init__(self, t, cfg):
         super().__init__(t, cfg)
-        inbox = cfg.get("inbox")
-        if inbox is not None and inbox is not True and not isinstance(inbox, dict):
-            raise ValueError('config "inbox" must be {} or {"fm_home": "<firstmate home>"}')
-        self.on = inbox is not None and inbox is not False
-        self.fm_home = os.path.abspath((inbox if isinstance(inbox, dict) else {}).get("fm_home") or t.home)
+        target = inbox_target(cfg, t.home)
+        self.on = target is not None
+        self.target, where = target or ("firstmate", os.path.abspath(t.home))
+        self.fm_home = where if self.target == "firstmate" else None
+        self.axi = where if self.target == "infinitary" else None
         # Where a first run starts: the records that exist before this run's readers append.
         self.start = len(t.pending_lines()) if self.on else 0
 
@@ -685,9 +729,12 @@ class InboxDelivery(Behavior):
 
     def deliver(self):
         t = self.t
+        infinitary = self.target == "infinitary"
         state = t.load("inbox.json", None)
         if state is None:
             state = {"cursor": self.start, "failing": []}
+        if infinitary:
+            state.setdefault("start", state["cursor"])  # the agent's records begin here (mcp_server.py `pending`)
         lines = t.pending_lines()
         for i in range(state["cursor"], len(lines)):
             try:
@@ -696,24 +743,46 @@ class InboxDelivery(Behavior):
                 t.log(f"inbox: line {i + 1} of pending-comments.jsonl is not JSON, skipped")
                 state["cursor"] = i + 1
                 continue
-            rid, body = inbox_note(rec, t.account, t.project)
+            rid, body = inbox_note(rec, t.account, t.project, self.target)
             if t.dry:
                 t.log(f"dry inbox: note {rid}")
                 continue
             try:
-                outcome = t.inbox_note(self.fm_home, rid, body)
+                if infinitary:
+                    receipt = t.infinitary_note(self.axi, rid, body)
+                    outcome = f"{'already recorded' if receipt.get('duplicate') else 'recorded'} as {receipt['event']}"
+                else:
+                    outcome = t.inbox_note(self.fm_home, rid, body)
             except Exception as e:
                 if rid in state["failing"]:
                     t.log(f"inbox: note {rid} still failing, retrying next run: {type(e).__name__}: {e}")
                 else:
                     state["failing"].append(rid)
                     t.log(f"FAILED inbox note {rid}, retrying next run: {type(e).__name__}: {e}")
+                if infinitary:
+                    state.setdefault("down", {"since": now_iso()})["error"] = f"{type(e).__name__}: {e}"[:300]
                 break
             state["cursor"] = i + 1
             state["failing"] = [f for f in state["failing"] if f != rid]
             t.log(f"inbox: note {rid} {outcome or 'sent'}")
+            if infinitary:
+                self.heard(state, receipt)
         if not t.dry:
             t.save_json("inbox.json", state)
+
+    def heard(self, state, receipt):
+        """After a note Infinitary took: end a "down" spell, and start or end an "unheard" one by its rules' count."""
+        t = self.t
+        if state.pop("down", None):
+            t.log("inbox: Infinitary takes notes again")
+        listening = receipt.get("listening")
+        if listening == 0 and not receipt.get("duplicate"):
+            if "unheard" not in state:
+                state["unheard"] = {"since": now_iso()}
+                t.log("FAILED inbox: Infinitary recorded the note, but no turned-on rule listens to its inbox, so "
+                      "nothing wakes its first mate: turn the Infinitary Inbox events rule on in Settings → Automation")
+        elif isinstance(listening, int) and listening > 0 and state.pop("unheard", None):
+            t.log(f"inbox: {listening} rule(s) listen to Infinitary's inbox again")
 
 
 class SessionAlert(Behavior):
@@ -726,6 +795,12 @@ class SessionAlert(Behavior):
     "after_minutes", it posts one line in the chat, @mentioning the owner, and records it in
     session-alert.json so the next runs stay quiet; a session holding the lock again clears it.
     A failed post is logged and retried next run; it never fails the sync. A dry run logs only.
+
+    With "inbox" "target": "infinitary" there is no firstmate session to watch: it reads the
+    inbox delivery's inbox.json instead, and posts once notes have failed for "after_minutes"
+    ("down": Infinitary closed, its command off or missing; the records wait and are sent
+    once it takes notes again) or no turned-on rule has listened to Infinitary's inbox for
+    that long ("unheard"); a note taken with a rule listening clears it.
     """
     name, keys, every = "session-alert", ("session_alert",), 60
 
@@ -742,10 +817,13 @@ class SessionAlert(Behavior):
         if not isinstance(after, (int, float)) or isinstance(after, bool) or after < 0:
             raise ValueError('config "session_alert" "after_minutes" must be a number of minutes, 0 or more')
         self.on, self.chat, self.after = True, str(sa["chat"]), after * 60
-        inbox = cfg.get("inbox")
-        self.fm_home = os.path.abspath((inbox if isinstance(inbox, dict) else {}).get("fm_home") or t.home)
+        target, where = inbox_target(cfg, t.home)
+        self.infinitary = target == "infinitary"
+        self.fm_home = None if self.infinitary else where
 
     def run(self, items=None):
+        if self.infinitary:
+            return self.run_infinitary()
         t = self.t
         state = t.load("session-alert.json", {})
         holder = t.session_holder(self.fm_home)
@@ -780,6 +858,59 @@ class SessionAlert(Behavior):
         t.save_json("session-alert.json", {"alerted": now_iso(), "line": line.get("id"), "notes": len(notes)})
         t.log(f"session alert: posted line {line.get('id')} in chat {self.chat}: no session holds the lock, "
               f"{len(notes)} note(s) waiting since {since}")
+
+    def run_infinitary(self):
+        """The alert for the Infinitary target: Infinitary not taking notes, or no rule listening, for "after_minutes"."""
+        t = self.t
+        state = t.load("session-alert.json", {})
+        inbox = t.load("inbox.json", None) or {}
+        down, unheard = inbox.get("down"), inbox.get("unheard")
+        spell = down or unheard
+        if not spell:
+            if state.get("alerted"):
+                t.log("session alert cleared: Infinitary takes basecamp-mate's notes, and a rule listens to its inbox")
+                if not t.dry:
+                    t.save_json("session-alert.json", {})
+            return
+        if state.get("alerted"):
+            return
+        try:
+            began = datetime.fromisoformat(spell["since"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if (datetime.now(timezone.utc) - began).total_seconds() < self.after:
+            return
+        since = t.local_time(began)
+        waiting = max(0, len(t.pending_lines()) - int(inbox.get("cursor") or 0))
+        if down:
+            error = str(down.get("error") or "")
+            why = ("Infinitary is not open" if "NO_CHANNEL" in error else
+                   "the Infinitary command is off in Infinitary's Settings → Integrations" if " is off" in error else
+                   "basecamp-mate cannot find infinitary-axi" if "was not found" in error else
+                   "Infinitary refused them")
+            text = (f"Infinitary is not taking basecamp-mate's notes ({why}), so {waiting} Basecamp "
+                    f"message{'s' if waiting != 1 else ''} {'have' if waiting != 1 else 'has'} been waiting for your "
+                    f"first mate since {since}. Nothing is lost: they are sent once Infinitary takes notes again. "
+                    "I won't repeat this until then.")
+        else:
+            text = ("Infinitary records basecamp-mate's notes, but no turned-on rule listens to its inbox, so Basecamp "
+                    f"messages have not woken your first mate since {since}. Turn the Infinitary Inbox events rule on "
+                    "in Settings → Automation. I won't repeat this until a rule listens again.")
+        reason = "infinitary down" if down else "infinitary unheard"
+        if t.dry:
+            t.log(f"dry session alert: post in chat {self.chat}, {reason} since {since}")
+            return
+        if t.refused("session alert", "owner"):
+            t.save_json("session-alert.json", {"alerted": now_iso(), "refused": True})
+            return
+        try:
+            line = t.chat_line(self.chat, f"<div>{t.owner_mention()} {html.escape(text, quote=False)}</div>")
+        except Exception as e:
+            t.log(f"FAILED session alert in chat {self.chat}, retrying next run: {type(e).__name__}: {e}")
+            return
+        t.save_json("session-alert.json", {"alerted": now_iso(), "line": line.get("id"), "reason": reason})
+        t.log(f"session alert: posted line {line.get('id')} in chat {self.chat}: {reason} since {since}, "
+              f"{waiting} record(s) not yet noted")
 
 
 class Backup(Behavior):
@@ -1670,8 +1801,9 @@ def timing(rec):
             "before": f"this list's {which} to-dos are done before their due date"}.get(rec["when"], f"when: {rec['when']}")
 
 
-def inbox_note(rec, account, project):
-    """A pending record as an inbox note: (request id, short plain body)."""
+def inbox_note(rec, account, project, target="firstmate"):
+    """A pending record as an inbox note: (request id, short plain body). The request id is the same for either target;
+    for "infinitary" the commands are named as basecamp-mate's MCP actions (as_actions)."""
     kind = rec.get("kind") or "comment"
     # A card request (assigned-cards) or card step request (assigned-steps) is handled as a to-do request is; only what it
     # is called differs, and a step is on a card that is not the agent's.
@@ -1915,13 +2047,39 @@ def inbox_note(rec, account, project):
     dismiss = item_recording(rec) if kind in DISMISSABLE else None
     files = "; ".join(f"{a.get('filename') or 'file'} ({a.get('url')})" if a.get("url") else str(a.get("filename") or "file")
                       for a in rec.get("attachments") or [])
-    lines = [what + ":", text, ("Attachments: " + files) if files else "", url or "", ("Facts: " + "; ".join(facts) + ".") if facts else "",
-             ("Commands: " + "; ".join(cmds) + ".") if cmds else "",
-             (f"Not for you: sync.py dismiss --recording {dismiss} ("
-              + ("records it" if kind == "boost" else "takes the read boost off and records it") + ").") if dismiss else "",
-             "Handle it as this home's Basecamp defaults say (data/basecamp-sync/defaults.md), then ack this note with "
-             "fm-inbox.sh drain --ack <note id>."]
+    commands = [("Facts: " + "; ".join(facts) + ".") if facts else "",
+                ("Commands: " + "; ".join(cmds) + ".") if cmds else "",
+                (f"Not for you: sync.py dismiss --recording {dismiss} ("
+                 + ("records it" if kind == "boost" else "takes the read boost off and records it") + ").") if dismiss else ""]
+    if target == "infinitary":
+        # Infinitary's first mate has no shell and reads no files: the same commands are its basecamp-mate actions
+        # (mcp_server.py), and the record itself, with its role, is read through `pending`, since a note reaches it
+        # only as information from outside. Only the note's own words are rewritten, never what someone wrote.
+        commands = [as_actions(c) for c in commands]
+        handle = (f"This note only wakes you: read the record, with who wrote it and whether their word authorizes, "
+                  f"with basecamp-mate pending (id {request_id}); handle it as basecamp-mate guide says, then mark it "
+                  f"handled with basecamp-mate done with id={request_id}.")
+    else:
+        handle = ("Handle it as this home's Basecamp defaults say (data/basecamp-sync/defaults.md), then ack this note "
+                  "with fm-inbox.sh drain --ack <note id>.")
+    lines = [what + ":", text, ("Attachments: " + files) if files else "", url or "", *commands, handle]
     return request_id, "\n".join(x for x in lines if x)
+
+
+# A sync.py command as a note names it: the verb (with its group), then its --flags, each with at most one value.
+SYNC_COMMAND = re.compile(r"sync\.py ((?:todo|unmonitored|schedule|timesheet) )?([a-z][a-z-]*)"
+                          r"((?: --[a-z][a-z-]*(?: (?!--)(?:'[^']*'|<[^>]*>|[^\s;()<>']+))?)*)")
+SYNC_FLAG = re.compile(r"--([a-z][a-z-]*)(?: ((?!--)(?:'[^']*'|<[^>]*>|[^\s;()<>']+)))?")
+
+
+def as_actions(text):
+    """`text` with each sync.py command named as the basecamp-mate MCP action that runs it, e.g. "sync.py todo complete
+    --todo k" as "basecamp-mate todo_complete with todo=k"."""
+    def action(m):
+        name = (m.group(1).strip() + "_" if m.group(1) else "") + m.group(2).replace("-", "_")
+        args = [f"{k.replace('-', '_')}={v.strip(chr(39)) if v else 'true'}" for k, v in SYNC_FLAG.findall(m.group(3))]
+        return f"basecamp-mate {name}" + (" with " + ", ".join(args) if args else "")
+    return SYNC_COMMAND.sub(action, text)
 
 
 # The kinds of record `sync.py dismiss` takes: input from someone that may not be meant for the agent.

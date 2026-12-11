@@ -67,13 +67,19 @@ dock's chats out. --no-keyring (on by default when BASECAMP_NO_KEYRING is set) g
 units BASECAMP_NO_KEYRING=1, so every basecamp call they make uses the file credential
 store and never waits on a locked system keyring.
 
+--infinitary [PATH] hands records to Infinitary's first mate instead of a firstmate home:
+inbox delivery drops each one into Infinitary's inbox with infinitary-axi (PATH, else the
+one found on this PATH, recorded as a full path; refused when there is none), with the card
+mirror off and no wake check, and --home is any folder of the owner's for the config and
+state (docs/infinitary.md); --timesheet is refused with it.
+
 The only Basecamp write is creating a missing regular column, and only with
 --create-missing-columns.
 """
-import argparse, hashlib, json, os, re, subprocess, sys
+import argparse, hashlib, json, os, re, shutil, subprocess, sys
 from zoneinfo import ZoneInfo
 
-from behaviors import COLUMNS
+from behaviors import COLUMNS, INFINITARY_AXI
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -255,8 +261,16 @@ class Init:
                  participants_domains=(), participants_company=None, repo_map=(), create_missing=False, dry=False,
                  force=False, cards=True, assign_captain=True, todos=False, reports=False, every_line=False, checkins=None, releases=True, inbox=False,
                  session_alert=None, pings=False, assigned_todos=False, assigned_anywhere=False, assigned_cards=False, assigned_steps=False, mentions_anywhere=False, advisories=(), backup=None, timesheet=False, chats=True,
-                 no_keyring=None, blocked=None, replace_people=False, runner=subprocess.run, system=None, sync_dir=HERE, out=print):
+                 no_keyring=None, blocked=None, replace_people=False, infinitary=None, runner=subprocess.run, system=None,
+                 sync_dir=HERE, out=print, which=shutil.which):
         self.account, self.project = parse_url(url)
+        # None: the firstmate target. Else Infinitary's: the path to infinitary-axi, or "" to find it on PATH. Infinitary
+        # keeps no firstmate backlog to mirror, and inbox delivery is how it hears anything.
+        self.infinitary, self.which = infinitary, which
+        if infinitary is not None:
+            if timesheet:
+                raise Refuse("--timesheet reads a firstmate crew's Claude Code transcripts; it cannot go with --infinitary")
+            cards, inbox = False, True
         self.login, self.home = login, os.path.abspath(home)
         self.captain_arg, self.listen_to, self.operator_args = captain, list(listen_to), list(operators)
         self.agent_arg = agent
@@ -458,7 +472,9 @@ class Init:
                 cfg[key] = {"todoset": ids[0]}
             elif key == "checkins":
                 cfg[key] = {"questionnaires": ids, "timezone": self.checkins}
-        if self.inbox:
+        if self.infinitary is not None:
+            cfg["inbox"] = {"target": "infinitary", "axi": self.axi()}
+        elif self.inbox:
             cfg["inbox"] = {}
         if self.session_alert is not None:
             alert_chats = [d["id"] for d in dock if d.get("name") == "chat"]
@@ -511,6 +527,16 @@ class Init:
         if len(boards) == 1 and gh_repos:
             cfg["releases"] = {"board": str(boards[0]), "repos": gh_repos}
         return cfg, to_create
+
+    def axi(self):
+        """The full path to infinitary-axi for an Infinitary home: --infinitary's, else the one on PATH. The timer runs
+        under systemd, whose PATH may not hold the folder it is in, so the config always names it in full."""
+        path = os.path.abspath(os.path.expanduser(self.infinitary)) if self.infinitary else self.which(INFINITARY_AXI)
+        if not path or not os.path.isfile(path) or not os.access(path, os.X_OK):
+            raise Refuse(f"--infinitary: {'no ' + INFINITARY_AXI + ' on PATH' if not path else path + ' is not a program'}. "
+                         "Copy infinitary-axi out of Infinitary to a folder of your own and pass its full path, as "
+                         "docs/infinitary.md says (a package install has it at /usr/bin/infinitary-axi).")
+        return os.path.abspath(path)
 
     def side_files(self):
         """The hand-kept files to create; without cards only the pending file applies."""
@@ -658,23 +684,33 @@ class Init:
 
     def units(self, config_path):
         name = unit_name(self.home)
+        what = (f"Infinitary's first mate, state at {self.home}" if self.infinitary is not None
+                else f"the firstmate backlog at {self.home}")
         service = ("[Unit]\n"
-                   f"Description=Mirror the firstmate backlog at {self.home} into Basecamp project {self.project}\n\n"
+                   + (f"Description=Relay Basecamp project {self.project} to {what}\n\n" if self.infinitary is not None else
+                      f"Description=Mirror the firstmate backlog at {self.home} into Basecamp project {self.project}\n\n") +
                    "[Service]\nType=oneshot\nTimeoutStartSec=240\n" + self.environment() +
                    f"ExecStart={sd_quote(os.path.join(self.sync_dir, 'run.sh'))} {sd_quote(self.home)} {sd_quote(config_path)}\n")
         timer = ("[Unit]\n"
-                 f"Description=Basecamp sync for the firstmate backlog at {self.home}, every 30 seconds\n\n"
+                 f"Description=Basecamp sync for {what}, every 30 seconds\n\n"
                  f"[Timer]\nOnBootSec=2min\nOnUnitActiveSec={TIMER_SECONDS}s\nAccuracySec=5s\n\n"
                  "[Install]\nWantedBy=timers.target\n")
         return name, service, timer
 
+    def wake_check(self, dry):
+        """Register the firstmate wake check; an Infinitary home has none (the inbox note is its wake)."""
+        if self.infinitary is not None:
+            return []
+        return self.system.register_check(self.home, CHECK_ID, CHECK_INBOX if self.inbox else CHECK, dry=dry)
+
     def main(self):
-        for sub in ("data", "state"):
+        for sub in ("data", "state") if self.infinitary is None else ():
             if not os.path.isdir(os.path.join(self.home, sub)):
                 raise Refuse(f"{self.home} is not a firstmate home (no {sub}/)")
         if os.path.realpath(self.dir).startswith(os.path.realpath(self.sync_dir) + os.sep):
             raise Refuse(f"{self.dir} is inside this repo; the config lives in the home, never here")
-        self.system.preflight(self.home)
+        if self.infinitary is None:
+            self.system.preflight(self.home)
         if self.agent_arg is None and self.existing() is None:
             raise Refuse("init refused, nothing was written: a new home needs --agent <the agent's Basecamp person id>, "
                          f"the person the login {self.login} must sign in as")
@@ -726,7 +762,7 @@ class Init:
         if self.dry:
             plan += self.system.install_timer(*self.units(config_path), dry=True)
             plan += self.system.remove_service(unit_name(self.home) + "-listen", dry=True)
-            plan += self.system.register_check(self.home, CHECK_ID, CHECK_INBOX if self.inbox else CHECK, dry=True)
+            plan += self.wake_check(dry=True)
             self.out("dry run, nothing written. Would:" if plan else "dry run: nothing to change")
             for p in plan:
                 self.out(f"  {p}")
@@ -755,7 +791,7 @@ class Init:
         done = [p for p in plan if not p.startswith("create column")]
         done += self.system.install_timer(*self.units(config_path), dry=False)
         done += self.system.remove_service(unit_name(self.home) + "-listen", dry=False)
-        done += self.system.register_check(self.home, CHECK_ID, CHECK_INBOX if self.inbox else CHECK, dry=False)
+        done += self.wake_check(dry=False)
         self.out("done:" if done else "nothing to change")
         for p in done:
             self.out(f"  {p}")
@@ -818,6 +854,10 @@ def cli(argv, **kw):
     ap.add_argument("--session-alert", nargs="?", const=15, type=int, metavar="MINUTES",
                     help="with --inbox: tell the owner once in the dock's chat when no firstmate session holds this "
                          "home's lock while an inbox note has waited MINUTES (default 15); clears when one does again")
+    ap.add_argument("--infinitary", nargs="?", const="", metavar="AXI_PATH",
+                    help="hand records to Infinitary's first mate: each as a note in Infinitary's inbox through "
+                         "infinitary-axi (this path, else the one on PATH), with the card mirror off; --home is any "
+                         "folder for the config and state (docs/infinitary.md)")
     ap.add_argument("--listen", action="store_true", help=argparse.SUPPRESS)  # retired: notifications replaced it
     ap.add_argument("--pings", action="store_true",
                     help="relay the owner's Pings (direct messages) to the --login; the agent answers with sync.py reply")
@@ -872,7 +912,8 @@ def cli(argv, **kw):
              cards=not a.no_cards, assign_captain=not a.no_assign_captain, todos=a.todos, reports=a.reports, every_line=a.every_line,
              checkins=a.checkins, releases=not a.no_releases, inbox=a.inbox, session_alert=a.session_alert, pings=a.pings,
              assigned_todos=a.assigned_todos, assigned_anywhere=a.assigned_todos_anywhere, assigned_cards=a.assigned_cards, assigned_steps=a.assigned_steps, mentions_anywhere=a.mentions_anywhere, advisories=a.advisories, backup=a.backup, timesheet=a.timesheet, chats=not a.no_chats, no_keyring=a.no_keyring,
-             blocked=False if a.no_blocked_reply else a.blocked_reply, replace_people=a.replace_people, **kw).main()
+             blocked=False if a.no_blocked_reply else a.blocked_reply, replace_people=a.replace_people,
+             infinitary=a.infinitary, **kw).main()
     except Refuse as e:
         print(e, file=sys.stderr)
         return 2

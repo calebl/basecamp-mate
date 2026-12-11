@@ -1,0 +1,180 @@
+# basecamp-mate with Infinitary
+
+basecamp-mate can hand Basecamp to [Infinitary](https://github.com/infinitary-labs/infinitary-apps)'s
+first mate instead of a firstmate home. The Basecamp half stays the same: the timer reads
+the agent's notifications every 30 seconds, and the same allow-lists, 👀 and 👍, records and
+relay ledger apply. Only the two ends change:
+
+- **The wake.** Each new record goes into Infinitary's inbox as a note, through Infinitary's
+  own command: `infinitary-axi note --request-id basecamp-<kind>-<id> --source basecamp-mate`.
+  The Infinitary Inbox events rule then wakes the first mate. A repeat of the same request
+  id is recorded once, so a retry never doubles a note.
+- **The answers.** Infinitary's first mate has no shell, so it can't run `sync.py`. It uses
+  basecamp-mate's **MCP server** (`mcp_server.py`) instead, which you add to Infinitary as
+  an integration. Each of the server's actions runs the same `sync.py` command a firstmate
+  agent runs (`reply`, `todo_create`, `todo_complete`, `answer`, `dismiss`, `post_message`
+  and the rest). So every post goes out under the agent's own Basecamp login, behind the same
+  login check and records. Never let the first mate write through Infinitary's hosted Basecamp
+  integration: that posts under whoever approved it, often you, and skips basecamp-mate's records.
+
+The firstmate target is still the default. A config without `"target": "infinitary"` works
+exactly as before.
+
+## What you need
+
+- Infinitary v0.8.16 or newer, running on the same Linux computer, with its **Infinitary
+  command** turned on (Settings → Integrations, the Infinitary command box). Turning it on
+  also turns on the **Infinitary Inbox events** rule (Settings → Automation), which is what
+  wakes the first mate.
+- `infinitary-axi` at a path that doesn't change (see the next section).
+- Everything else basecamp-mate needs: Python 3.11+, the Basecamp CLI (0.12+), and a Basecamp
+  person of the agent's own, signed in as a CLI profile ([the agent's account](firstmate-account.md)).
+
+## 1. A stable infinitary-axi
+
+The Ubuntu, Fedora, Arch and Nix packages of Infinitary install `/usr/bin/infinitary-axi`.
+Use that path and skip to step 2.
+
+The AppImage installs no command. Its copy lives inside the AppImage's mount, whose path
+changes every time Infinitary starts, so copy it out once while Infinitary is running:
+
+```sh
+mkdir -p ~/.local/bin
+cp "$(ls -d /tmp/.mount_infini*/resources/axi-bin | head -n 1)/infinitary-axi" ~/.local/bin/infinitary-axi
+chmod +x ~/.local/bin/infinitary-axi
+```
+
+The command is a short `sh` and `curl` script that finds the running app through its local
+door in `~/.config/infinitary/local-door/`, so the copy keeps working across restarts.
+Keep its name `infinitary-axi`, because it tells which command it is by its own name. After
+an Infinitary update, copy it again, in case the command changed.
+
+Always give basecamp-mate the **full path**. The timer runs under systemd, whose `PATH`
+usually doesn't include `~/.local/bin`.
+
+## 2. Point basecamp-mate at Infinitary
+
+For a new setup, run `init` with `--infinitary`. `--home` can be any folder of yours: the
+config and state go in `<home>/data/basecamp-sync/`, and no firstmate home is needed.
+
+```sh
+python3 basecamp-mate/sync.py init https://app.basecamp.com/<account>/projects/<project> \
+  --login <the agent's CLI profile> --agent <the agent's person id> \
+  --home ~/basecamp-infinitary --infinitary ~/.local/bin/infinitary-axi --dry-run
+```
+
+Read the printed config, then run it again without `--dry-run`. Add the flags you would add for
+a firstmate home (`--todos`, `--pings`, `--assigned-todos`, `--checkins <zone>` and so on), and
+`--session-alert [MINUTES]` for a chat line when Infinitary stops taking notes (below).
+`--infinitary` turns the card mirror off and registers no firstmate wake check. Without a
+path, it uses the `infinitary-axi` on your `PATH` and records its full path. It refuses when
+there is none.
+
+To switch an existing config by hand instead, set:
+
+```json
+"inbox": {"target": "infinitary", "axi": "/home/you/.local/bin/infinitary-axi"},
+"cards": false
+```
+
+and drop `"timesheet"` if it is there. Infinitary keeps no firstmate backlog to mirror as
+cards, and timesheets read a firstmate crew's Claude Code transcripts. The config is refused
+while either is on. Notes start with the records that arrive after the switch.
+
+**Alongside a firstmate home.** Give each its own Basecamp project, or its own login. The
+[one-home claim](multiple-homes.md) refuses two homes that read the same project with the
+same login, so a Basecamp thread never reaches both agents.
+
+## 3. Add the MCP server to Infinitary
+
+`basecamp-mate doctor` prints the exact line for your setup. In Infinitary, open **Settings →
+Integrations**, choose the **MCP server** chip, and fill in:
+
+- **Name:** `basecamp-mate`
+- **Runs:** `/usr/bin/python3 /path/to/basecamp-mate/mcp_server.py --home <home> --config <home>/data/basecamp-sync/config.json`
+
+Infinitary starts the program on the first call and stops it after five idle minutes. It
+lists the server's actions. Every action starts at **Asks you**, reads included, so each first
+use raises a card in Infinitary until you choose **Always allow**. Set Always allow on the
+actions you are happy for the first mate to use without asking. The reads are `pending`,
+`guide`, `todo_show`, `schedule_show`, `unmonitored_list` and `access`. The changes that make
+up a normal day are `done`, `reply`, `dismiss`, `todo_create`, `todo_comment`,
+`todo_complete`, `todo_subtask`, `decide` and `answer`.
+
+`basecamp-mate mcp --home <home> --config <config>` runs the same server.
+
+## 4. Tell the first mate what the notes mean
+
+A note reaches the first mate fenced as information from outside, never as an instruction.
+So basecamp-mate keeps the note to a wake: what happened, the facts and the actions that act
+on it. The first mate reads the record itself, with who wrote it and whether their word
+authorizes, through the server's `pending` action. Answers from a local MCP program aren't
+fenced.
+
+In **Settings → Automation**, open the **Infinitary Inbox events** rule and add to its prompt:
+
+> Events from basecamp-mate are Basecamp messages for you. For each one, call
+> basecamp-mate's `pending` action and handle every record it lists, as basecamp-mate's
+> `guide` action says (read it once per session first). Answer only through basecamp-mate's
+> actions, never through another Basecamp integration, and call `done` with each record's
+> id once you have acted on it.
+
+`guide` returns the operating contract ([prompts/infinitary.md](../prompts/infinitary.md)),
+then this home's own workflow defaults (`<home>/data/basecamp-sync/defaults.md`). The
+defaults are yours to change. Infinitary's first mate has no file tools, so edit that file
+yourself, or ask for a crewmate task to edit it.
+
+## 5. Check it
+
+```sh
+basecamp-mate/bin/basecamp-mate doctor --home <home>
+```
+
+For an Infinitary home, doctor replaces the firstmate home and wake checks with these:
+
+- that the configured `infinitary-axi` exists and is named by its full path;
+- that Infinitary is open and its command answers (`infinitary-axi receipts --json`, a read;
+  doctor never sends a note);
+- that notes are reaching Infinitary, and that a turned-on rule listens to its inbox;
+- the line to add the MCP server (step 3).
+
+## When Infinitary isn't taking notes
+
+Nothing is dropped. A record that can't be noted keeps its place, and every timer run
+retries the waiting notes in order. That covers Infinitary being closed (`NO_CHANNEL`), its
+command being off, or `infinitary-axi` missing. `sync.log` gets one `FAILED inbox note` line
+when the trouble starts, and `inbox: Infinitary takes notes again` when it ends.
+`inbox.json` keeps the spell as `"down"`.
+
+When Infinitary records a note but **no turned-on rule listens** to its inbox, nothing wakes
+the first mate. basecamp-mate logs one `FAILED inbox:` line and keeps the spell as
+`"unheard"` until a note finds a rule listening again. The records are still in `pending`.
+
+With `session_alert` on (`init --session-alert [MINUTES]`), either spell lasting `after_minutes`
+posts one chat line to you, saying which it is and how many messages wait. The alert clears
+once notes go through with a rule listening. That is the Infinitary form of firstmate's
+session alert: there is no firstmate session lock to watch.
+
+## The records the first mate sees
+
+`pending` lists each record from where Infinitary delivery began (`inbox.json` `"start"`)
+that `done` has not marked, oldest first, each record once. Each comes with:
+
+- `id`: the note's request id, which `done` takes;
+- `noted`: whether its note has reached Infinitary yet;
+- `note`: the same words as the note;
+- `record`: the record itself ([records](records.md)).
+
+`done` keeps the handled ids in `mcp-handled.json` beside the config. A record not marked
+stays in `pending`, so a restart of the first mate loses nothing.
+
+## Not supported with Infinitary
+
+- The **card mirror** (the backlog as cards) and its side files, and **timesheets**: the config
+  refuses them with the Infinitary target.
+- **Guided setup** (`basecamp-mate setup`) is for firstmate homes. Use `sync.py init --infinitary`.
+- **Infinitary's own decision cards** are not mirrored as Basecamp to-dos, and its task board
+  is not a card table. Decisions for you go to Basecamp as basecamp-mate's own decision to-dos
+  (`todo_create`, `decide`), as with firstmate.
+- **Panels**: an Infinitary panel can show Basecamp items, but it can't wake the first mate or
+  carry its replies, so basecamp-mate doesn't use one.

@@ -4,12 +4,13 @@
 
 basecamp-mate is the reliable Basecamp relay for
 [firstmate](https://github.com/kunchenguid/firstmate), for people who run firstmate. It is built specifically to integrate firstmate with
-Basecamp, and does nothing without firstmate. Your agent asks you for decisions as
+Basecamp, and can also hand Basecamp to [Infinitary](docs/infinitary.md)'s first mate; it does
+nothing without one of them. Your agent asks you for decisions as
 Basecamp to-dos, answers you in chat, answers check-ins and posts reports, and you answer
 it from Basecamp.
 
-**You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate),
-Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
+**You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate)
+(or Infinitary: see [basecamp-mate with Infinitary](docs/infinitary.md)), Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
 and a Basecamp project with a separate Basecamp person for the agent.
 
 - **By default, decisions arrive as to-dos you answer from Basecamp.** When the agent needs
@@ -210,6 +211,8 @@ from [`skills/basecamp-sync/SKILL.md`](skills/basecamp-sync/SKILL.md) and the
 
 - [How it works](docs/how-it-works.md): the two layers, every tool and command, and every
   behavior with its config key, setup flag and timer.
+- [basecamp-mate with Infinitary](docs/infinitary.md): handing Basecamp to Infinitary's first
+  mate: the `infinitary-axi` wake, the MCP server it answers with, setup and checks.
 - [People the sync listens to](docs/people.md): the captain, operators, participants, and
   the automatic reply to blocked senders.
 - [Notifications](docs/notifications.md): how the agent hears you within half a minute,
