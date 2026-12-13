@@ -39,12 +39,12 @@ or by hand from
   login confirmed as `agent` (see [The agent check](running.md#the-agent-check)).
 - `todos` (optional): `{}`, `{"todoset": "<to-do set id>"}` or `{"list": "<to-do list id>"}`,
   with `"project": <id>` when they are in another project of the account (default: the
-  configured project): where `sync.py todo create` puts the owner's to-dos by default
+  configured project): where `basecamp-mate todo create` puts the owner's to-dos by default
   (loose on the set, or in the list); turns on the to-do comment reader. One decision can
   go elsewhere with `todo create --project`, `--list` or `--card-table --column` (a card);
   its comments, boosts, replies and completion then happen in that project, and its
   notifications are this home's.
-- `message_board` (optional): the message board id `sync.py post-message` posts on; the
+- `message_board` (optional): the message board id `basecamp-mate post-message` posts on; the
   owner's boosts on the agent's messages there are relayed.
 - `timezone` (optional): an IANA zone name (like `America/Chicago`) for the times the sync
   writes for people: records' `at_local`, inbox notes and the session alert. Unset, the
@@ -83,7 +83,7 @@ or by hand from
   (Card steps).
 - `chats` (optional): chat (Campfire) ids whose owner questions are relayed.
   An entry may be `{"chat": <id>, "every_line": true}` to relay every owner line in that chat.
-- `ask_chat` (optional): the chat id `sync.py ask` posts in.
+- `ask_chat` (optional): the chat id `basecamp-mate ask` posts in.
 - `checkins` (optional): `{"questionnaires": ["<questionnaire id>", ...], "timezone":
   "<IANA zone, e.g. America/Chicago>"}`. Use the account's time zone so the schedule's
   hour and minute match Basecamp's.
@@ -105,7 +105,7 @@ or by hand from
   "before"}`: when a scheduled request is done by default, carried on its records as `when`
   (with its `list`): `ask` the owner (a comment on it), on its `due` date, or `before` it.
   `"recurring"` applies to a repeating request, `"dated"` to one with only a due date.
-  `sync.py schedule set --list <id> --dated ...` remembers an answer for one to-do list (or
+  `basecamp-mate schedule set --list <id> --dated ...` remembers an answer for one to-do list (or
   card column), and without `--list` for every list without its own, in `schedule.json`,
   which wins over the config. `init` writes `{"dated": "ask", "recurring": "due"}` for a new
   home with requests on and keeps an existing home's; without it, records carry no `when`
@@ -128,7 +128,7 @@ claim, in `~/.local/state/basecamp-mate/runs/`; see [One home per project and lo
 | --- | --- | --- |
 | `map.json` | the script (card mirror) | task/board -> card id, column, assignment, content digest, linked boards, seen comments and boosts, acknowledgement boosts queued and done, questions replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line) |
 | `releases.json` | the script | GitHub repo -> when the watch started (`since`), the tags seeded then, and the tags announced (tag -> message id) |
-| `chats.json` | the script (and `sync.py watch`) | chat id -> line cursor, captured question lines, acknowledgement boosts queued and done, questions replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line) (a chat nothing relays holds only the mentions recorded there); for a chat in another project, its `bucket` and `project_name`; for a watched chat, `watch` (`after`, `until`, `since`) |
+| `chats.json` | the script (and `basecamp-mate watch`) | chat id -> line cursor, captured question lines, acknowledgement boosts queued and done, questions replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line) (a chat nothing relays holds only the mentions recorded there); for a chat in another project, its `bucket` and `project_name`; for a watched chat, `watch` (`after`, `until`, `since`) |
 | `checkins.json` | the script | check-in question id -> dates recorded as due (`recorded`) and dates answered (`answered`) |
 | `inbox.json` | the script | the line cursor of `pending-comments.jsonl` delivered to the inbox, and request ids whose failure was logged; with the Infinitary target also where its records start (`start`), and since when notes have failed (`down`, with the last error) or no rule has listened to Infinitary's inbox (`unheard`) |
 | `inbox-replies.json` | the script | the sequence of the last `fm-inbox.sh reply` read (`cursor`, set on the first run without posting), the notes whose reply is to be posted again (`retry`), and those whose failure was logged (`failing`) |
@@ -141,8 +141,8 @@ claim, in `~/.local/state/basecamp-mate/runs/`; see [One home per project and lo
 | `pings.json` | the script | `since` (the Ping reader's first run) and, per Ping chat id, its bucket, title, URL, line cursor, owner lines recorded, acknowledgement boosts queued and done, boost counts and boosts seen, lines replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line), and `people`: the ids of the others in it as the reader last saw them, the only people a reply there may @mention |
 | `unmonitored.json` | the script | unmonitored key -> the first notification (or boost) and recording recorded, when, how many were seen, and the owner's decision once handled |
 | `backup.json` | the script | per backed-up file: its upload id in the backup folder, the SHA-256 of the content last uploaded, and when |
-| `timesheet.json` | `sync.py timesheet` and the script | per key (`items`): its to-do or card (`on`) and the transcript sources counted, each with `from` and `to`, and `settled` once it stopped and every day is posted; the days of a stopped key that wait on a refusal (`unposted`: day -> hours, posted from there; its sources then marked `counted`, not read again); a settled key is not read again; per key and day, each entry posted (`posted`: hours, entry id, URL, when); keys reported as unmapped (`unmapped`); projects reported as refusing entries (`refused`: the error, and `probed`, the local day of its last try); keys whose to-do or card was not found (`missing`: the same) |
-| `schedule.json` | `sync.py schedule set` | when scheduled requests are done: `default` and per to-do list or card column (`lists`), each `{"dated", "recurring"}`, as the owner answered |
+| `timesheet.json` | `basecamp-mate timesheet` and the script | per key (`items`): its to-do or card (`on`) and the transcript sources counted, each with `from` and `to`, and `settled` once it stopped and every day is posted; the days of a stopped key that wait on a refusal (`unposted`: day -> hours, posted from there; its sources then marked `counted`, not read again); a settled key is not read again; per key and day, each entry posted (`posted`: hours, entry id, URL, when); keys reported as unmapped (`unmapped`); projects reported as refusing entries (`refused`: the error, and `probed`, the local day of its last try); keys whose to-do or card was not found (`missing`: the same) |
+| `schedule.json` | `basecamp-mate schedule set` | when scheduled requests are done: `default` and per to-do list or card column (`lists`), each `{"dated", "recurring"}`, as the owner answered |
 | `blocked.json` | the script | `since` (when automatic replies to blocked senders started) and, per person and conversation (`<person>:<bucket>:<thread>`), when the last automatic reply was posted (kept two days) |
 | `sync.lock` | the script | the shared state lock held by a timer run or a command |
 | `participants.json` | the script | the project's non-client person ids, as last read for `"participants": {"project": true}` |

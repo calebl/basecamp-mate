@@ -110,7 +110,7 @@ class Operators(NotifBase):
         [rec] = self.pending()
         self.assertEqual((rec["kind"], rec["role"]), ("todo-comment", "operator"))
         self.assertIn("Commands: fm-inbox.sh reply <note id> (posted there on the sync's next run, once, read boost "
-                      "removed); sync.py reply --recording 1; sync.py todo complete --todo ta-x.", note_of(rec))
+                      "removed); basecamp-mate reply --recording 1; basecamp-mate todo complete --todo ta-x.", note_of(rec))
         self.assertNotIn("input on the captain's decision", note_of(rec))
 
     def test_without_operators_the_same_person_is_not_heard(self):

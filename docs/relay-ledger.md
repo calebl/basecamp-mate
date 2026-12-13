@@ -19,10 +19,10 @@ else sends it anywhere.
   `sync.log`; the ledger adds its `kind`, `recording`, `reason`, `bucket`, `text`, `url` and
   `author`. People the sync does not listen to are blocked before the filter and are not
   counted here.
-- `answered`: `sync.py reply` posted the answer (`via` `reply` or `reply --boost`, with the
+- `answered`: `basecamp-mate reply` posted the answer (`via` `reply` or `reply --boost`, with the
   `recording`), or `todo comment`, `todo complete` or `todo subtask` acted on a tracked to-do
   (with its `key`: every item relayed under that key before it counts as answered).
-- `dismissed`: the agent ran `sync.py dismiss --recording <id> [--reason <text>]`: the
+- `dismissed`: the agent ran `basecamp-mate dismiss --recording <id> [--reason <text>]`: the
   item was not for it. The command finds the item by the id stored when it was recorded
   (the ledger, else `pending-comments.jsonl` for an item relayed before the ledger began),
   takes the agent's read boost off it as `reply` would, and records the outcome with the
@@ -36,7 +36,7 @@ and, once known, the login's person `id`). Together they make each relayed item 
 example: what the agent saw and why, where to refetch it (`bucket`, `recording`, `url`),
 which agent it was for, and the label (`answered`, `dismissed`, or none yet).
 
-`sync.py stats --home <home> --config <config.json> [--since YYYY-MM-DD] [--until
+`basecamp-mate stats --home <home> --config <config.json> [--since YYYY-MM-DD] [--until
 YYYY-MM-DD] [--by day|week|month|all] [--json]` reports it. Per period (by week, from
 Monday, unless `--by`), and in total: the items relayed, answered, dismissed and still open,
 the items skipped, and the noise rate, the dismissed share of the items decided (answered

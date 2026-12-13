@@ -642,7 +642,7 @@ class Inbox(ToolBase):
                                "basecamp-checkin-13-2026-10-02", "basecamp-todo-comment-14", "basecamp-boost-15"])
         _, body = sync.behaviors.inbox_note(recs[1], "1", "2")
         self.assertIn("https://app.basecamp.com/1/buckets/2/card_tables/cards/5", body)
-        self.assertIn("sync.py reply --recording 10", body)
+        self.assertIn("basecamp-mate reply --recording 10", body)
         self.assertIn("Open issues?", sync.behaviors.inbox_note(recs[4], "1", "2")[1])
         self.assertIn("a comment on decision to-do k", sync.behaviors.inbox_note(recs[6], "1", "2")[1])
 

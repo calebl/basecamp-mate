@@ -11,6 +11,8 @@ when, where reports go) is the home's defaults file, section 3.
 - `URL`: the Basecamp project, `https://app.basecamp.com/<account>/projects/<project>`.
 
 `C` below means `--home HOME --config HOME/data/basecamp-sync/config.json`.
+`basecamp-mate <command>` is `SYNC/bin/basecamp-mate`, the same as `python3 SYNC/sync.py <command>`;
+when it is not on `PATH`, symlink it there as `SYNC/README.md` says, or run it by that full path.
 
 ---
 
@@ -37,7 +39,7 @@ before it becomes a record and, with `blocked` on (`init` turns it on for a new 
 posts one short automatic reply when they @mention, Ping or assign you. Change who gets
 through, or the reply, only when the captain asks. Besides `people`, a person can be heard
 in one project only (`project_people`), and `participants` can admit everyone in the
-captain's company (`init --participants-company`). `python3 SYNC/sync.py access C` prints
+captain's company (`init --participants-company`). `basecamp-mate access C` prints
 who gets through, and where.
 
 ## 1. Set up
@@ -55,7 +57,7 @@ Run `doctor` after setting up, and whenever a run fails. As the agent, follow th
 3. Preview the setup:
 
    ```sh
-   python3 SYNC/sync.py init URL --login firstmate --agent AGENT --home HOME --no-cards --no-releases \
+   basecamp-mate init URL --login firstmate --agent AGENT --home HOME --no-cards --no-releases \
      --todos --reports --every-line --pings --assigned-todos --inbox --checkins <account time zone, e.g. America/New_York> --dry-run
    ```
 
@@ -89,12 +91,12 @@ Run `doctor` after setting up, and whenever a run fails. As the agent, follow th
    config, copies the shipped defaults to `HOME/data/basecamp-sync/defaults.md` when the
    home has none (it never overwrites one), installs a 30-second timer (and removes the old
    event-listener service, if an earlier version installed one) and registers the wake check.
-5. Confirm with `python3 SYNC/sync.py behaviors C`: `chat-inbox`, `checkin-answering`,
+5. Confirm with `basecamp-mate behaviors C`: `chat-inbox`, `checkin-answering`,
    `decision-todos`, `assigned-todos`, `reports`, `pings`, `inbox-delivery` and `notifications` on (plus `card-mirror` and
    `release-announcements` if they asked for them).
 6. Read `HOME/data/basecamp-sync/defaults.md` (section 3).
 7. Adopt to-dos that already wait on the captain, if any: for each open to-do assigned to them that
-   you made by hand, `python3 SYNC/sync.py todo track C --key <key> --todo <id>`.
+   you made by hand, `basecamp-mate todo track C --key <key> --todo <id>`.
    Its old comments are skipped; you have already handled them.
 
 ## 2. Pending records
@@ -111,7 +113,7 @@ fires when the file grows instead; handle each new line once, in order.) When yo
 person a record's time, quote its `at_local` (or `created_at_local`), the owner's local
 time with its zone, not the UTC `at`. The wake check
 still fires on a FAILED line in `sync.log`. Whatever the defaults say, an answer goes
-where the record was made, through `python3 SYNC/sync.py reply C --recording <id> --body-file <file>`
+where the record was made, through `basecamp-mate reply C --recording <id> --body-file <file>`
 (or `--boost "<text>"`, 16 characters or fewer, for a boost on it instead of a comment;
 or the to-do commands for a tracked to-do). For a chat or Ping line, a mention, or a card,
 message, to-do or thread comment, `HOME/bin/fm-inbox.sh reply <note id> -` on its inbox note
@@ -119,9 +121,9 @@ reaches Basecamp too: the next sync run posts it there with `reply`, once, and t
 boost off, so it is posted word for word to the person who asked. Use one way per record;
 using both still posts once. A check-in, request or boost note still needs its own command. When a comment, line or boost was relayed to you
 but is not for you (meant for someone else, or nothing you need to answer or act on), run
-`python3 SYNC/sync.py dismiss C --recording <id> [--reason "<a few words>"]` instead: it takes
+`basecamp-mate dismiss C --recording <id> [--reason "<a few words>"]` instead: it takes
 the read boost off and records that it was not for you, which is how the noise in what the
-sync relays is measured (`sync.py stats`). By `kind`:
+sync relays is measured (`basecamp-mate stats`). By `kind`:
 
 - `todo-comment`: the captain commented on a decision to-do, or, with `request: true`, on
   a to-do request, or, with `on` (its title), on a to-do or card you put a decision step on.
@@ -129,7 +131,7 @@ sync relays is measured (`sync.py stats`). By `kind`:
   `question`) you put on a to-do or card with `decide`.
 - `todo-request`: a to-do assigned to you, by `author`: a request. A scheduled one carries
   `due_on` (and `repeats`), and, when the config has a `schedule`, `when` (`ask`, `due` or
-  `before`) and its `list`; `sync.py schedule set` remembers an answer per list.
+  `before`) and its `list`; `basecamp-mate schedule set` remembers an answer per list.
 - `todo-request-update`, `todo-request-closed`: a to-do request was edited (its text, due
   date or repetition) or closed (`reason`).
 - `card-request`, `card-request-update`, `card-request-closed`: the same for a card assigned
@@ -140,7 +142,7 @@ sync relays is measured (`sync.py stats`). By `kind`:
   the step off.
 - `chat-question`: a line the captain posted in chat. With `every_line` on, that is every line, not
   only questions; with `mention: true` it @mentions you (or replies to your line) in a chat
-  you otherwise do not relay. A chat you watch (`sync.py watch`) relays every line, and a
+  you otherwise do not relay. A chat you watch (`basecamp-mate watch`) relays every line, and a
   line from a watched chat in another project carries `project`. `reply --recording <line>` answers in the chat.
 - `ping`: a line the captain wrote to you in a Ping (a direct message), outside the project;
   in a group Ping (three or more people), only a line that @mentions you or follows
@@ -167,8 +169,8 @@ sync relays is measured (`sync.py stats`). By `kind`:
   `event_type` on `recording_type` (e.g. `chat.line.created` in a chat you do not relay,
   `todo.assignment_changed` on a `Todo` with to-do requests off, a boost on your comment on
   an `Upload`), with its `title`, `text` and link. You get one per kind of thing (`key`),
-  not per event. `sync.py unmonitored handle` records what to do about that kind, which
-  keeps it quiet; `sync.py unmonitored forget` asks again next time.
+  not per event. `basecamp-mate unmonitored handle` records what to do about that kind, which
+  keeps it quiet; `basecamp-mate unmonitored forget` asks again next time.
 - `advisory`: a GitHub security advisory on `repo` (`ghsa`, `summary`, `severity`, `state`
   triage or draft, `reporter`, link) seen for the first time.
 - `advisory-update`: an advisory you were told about was published or closed (`previous`,
@@ -221,7 +223,7 @@ defaults: what the sync enforces is changed in the config, and only when the cap
 
 ## 4. Bounds
 
-- Post, comment, complete or answer in Basecamp only through `sync.py` and its commands
+- Post, comment, complete or answer in Basecamp only through `basecamp-mate` and its commands
   (`reply`, `dismiss`, `ask`, `answer`, `todo create|track|comment|complete|subtask`, `decide`, `post-message`;
   `unmonitored handle|forget`, `watch|unwatch` and `timesheet start|stop` only edit local state;
   `stats` only reads). Never

@@ -172,7 +172,7 @@ stays in `pending`, so a restart of the first mate loses nothing.
 
 - The **card mirror** (the backlog as cards) and its side files, and **timesheets**: the config
   refuses them with the Infinitary target.
-- **Guided setup** (`basecamp-mate setup`) is for firstmate homes. Use `sync.py init --infinitary`.
+- **Guided setup** (`basecamp-mate setup`) is for firstmate homes. Use `basecamp-mate init --infinitary`.
 - **Infinitary's own decision cards** are not mirrored as Basecamp to-dos, and its task board
   is not a card table. Decisions for you go to Basecamp as basecamp-mate's own decision to-dos
   (`todo_create`, `decide`), as with firstmate.

@@ -16,8 +16,8 @@ not-found answer is final for that one to-do, card or step and is logged once: a
 assignment whose to-do is already not found is not a request, and its notification is
 marked read rather than retried every run. Any other failed read (network, sign-in, a
 Basecamp server error) is retried on the next run. The
-agent answers with `sync.py reply --recording <comment>` or `sync.py todo comment --todo
-request-<id>`, and closes the request itself with `sync.py todo complete --todo
+agent answers with `basecamp-mate reply --recording <comment>` or `basecamp-mate todo comment --todo
+request-<id>`, and closes the request itself with `basecamp-mate todo complete --todo
 request-<id>` when the work is done; those to-do commands work on a request with or without
 `todos` in the config. A closed request assigned to the agent again is a new request.
 To-dos assigned to anyone else are not requests, and with `assigned_todos` on an
@@ -36,7 +36,7 @@ card when it is assigned, which the notification reader takes as the signal to r
 5-minute sweep of `/my/assignments.json` is the repair sweep. That listing also has a card
 assigned to someone else when one of its steps is assigned to the agent; the sweep skips any
 card entry whose own `assignees` leave out the agent's login, so such a card is never fetched
-nor counted against `limit`. `sync.py reply`, `todo comment`,
+nor counted against `limit`. `basecamp-mate reply`, `todo comment`,
 `todo show` and `todo complete` work on it; `todo complete` completes the card, which
 Basecamp shows by moving it to its table's Done column. A card the card mirror made from the
 backlog (in `map.json`) is never a request, and `assigned_todos` is unchanged by it.
@@ -75,10 +75,10 @@ closes, the next takes over what it relayed (and the boosts on those comments) a
 from where it stopped. A step that never read the card hands nothing over. A worded boost on the step, or any boost on one of those comments or the agent's
 own comment there, is a `boost` record of the request. While another reader that is on reads
 that card (the card mirror, for a card made from the backlog; an open card request with
-`assigned_cards` on; a decision card with `todos`), its comments are left to that reader. `sync.py todo comment --todo request-<id>` comments on the card, `sync.py reply`
-answers one of its comments there, `todo show` reads the step, and `sync.py todo complete`
+`assigned_cards` on; a decision card with `todos`), its comments are left to that reader. `basecamp-mate todo comment --todo request-<id>` comments on the card, `basecamp-mate reply`
+answers one of its comments there, `todo show` reads the step, and `basecamp-mate todo complete`
 checks the step off (`basecamp subtasks complete`), leaving the card as it is. Every record
-and outcome goes through the relay ledger, so `sync.py stats` counts step requests like any
+and outcome goes through the relay ledger, so `basecamp-mate stats` counts step requests like any
 other.
 
 **Scheduled to-dos.** A request with a due date is scheduled: every request record carries
@@ -91,7 +91,7 @@ repeat. Basecamp alone owns the schedule; the sync and the agent keep no copy of
 authority. A record shows the due date and rule as read then, and a change in Basecamp
 (the due date moved, the rule changed or removed) arrives as a `todo-request-update`
 carrying the new `due_on` and `repeats`. Before acting on the day, the agent re-reads the
-to-do with `sync.py todo show --todo request-<id>` (read-only: whether it is open and
+to-do with `basecamp-mate todo show --todo request-<id>` (read-only: whether it is open and
 assigned to the agent, its due date and rule now) rather than trusting a date it saved.
 
 When a repeating to-do is completed (by the agent with `todo complete`, or by anyone),

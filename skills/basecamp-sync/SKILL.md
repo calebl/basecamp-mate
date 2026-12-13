@@ -1,6 +1,6 @@
 ---
 name: basecamp-sync
-description: Operating contract for a firstmate or second mate whose home mirrors its backlog into a Basecamp project with basecamp-mate (formerly firstmate-basecamp-sync). Use when told to "use this Basecamp project", when setting a home up with `sync.py init` or `basecamp-mate setup`, when checking a home with `basecamp-mate doctor` or `basecamp-mate status`, when the basecamp-sync wake check fires, when handling data/basecamp-sync/pending-comments.jsonl, when putting a decision to the owner as a Basecamp to-do (`sync.py todo`), when posting a report to the Message Board (`sync.py post-message`), when handling an `unmonitored` record (`sync.py unmonitored`), a `ping` record (the owner's direct message), a `mention` or `thread-comment` record (the owner writing on something the agent follows) a `todo-request` record (a to-do assigned to the agent, scheduled or repeating too) or an `advisory` record, or when editing figuring.json, not-now.json, decisions.json, boards.json, extra-repos.json or skip.json.
+description: Operating contract for a firstmate or second mate whose home mirrors its backlog into a Basecamp project with basecamp-mate (formerly firstmate-basecamp-sync). Use when told to "use this Basecamp project", when setting a home up with `basecamp-mate init` or `basecamp-mate setup`, when checking a home with `basecamp-mate doctor` or `basecamp-mate status`, when the basecamp-sync wake check fires, when handling data/basecamp-sync/pending-comments.jsonl, when putting a decision to the owner as a Basecamp to-do (`basecamp-mate todo`), when posting a report to the Message Board (`basecamp-mate post-message`), when handling an `unmonitored` record (`basecamp-mate unmonitored`), a `ping` record (the owner's direct message), a `mention` or `thread-comment` record (the owner writing on something the agent follows) a `todo-request` record (a to-do assigned to the agent, scheduled or repeating too) or an `advisory` record, or when editing figuring.json, not-now.json, decisions.json, boards.json, extra-repos.json or skip.json.
 ---
 
 # Basecamp sync
@@ -22,12 +22,14 @@ other comments there only after its `reply --awaiting`, on a thread it made, or 
 thread only it and one other person are in, marks
 handled notifications read, and records an `unmonitored` record when the captain does
 something nothing monitors). The other readers run as an hourly (to-do requests: 5-minute)
-repair sweep. `"listen"` and `sync.py listen`, the retired event listener, are ignored;
-re-running `init` removes its service. `python3 $SYNC/sync.py behaviors --home <home>
+repair sweep. `"listen"` and `basecamp-mate listen`, the retired event listener, are ignored;
+re-running `init` removes its service. `basecamp-mate behaviors --home <home>
 --config <config>` lists which are on and how often each runs. Sections below about cards and the side files apply
 only when the card mirror is on. Mechanics (column rules, file formats, record fields,
 safety bounds) are in the repo's `docs/`, listed in its README: `basecamp-mate/README.md` (https://github.com/calebl/basecamp-mate). `SYNC` below
-means that checkout.
+means that checkout. `basecamp-mate <command>` is `$SYNC/bin/basecamp-mate`, the same as
+`python3 $SYNC/sync.py <command>`; when it is not on `PATH`, symlink it there as the README's
+setup says, or run it by that full path.
 
 `$SYNC/prompts/base.md` sets a home up and lists the records and the bounds. How the home
 works with Basecamp (where decisions go, what is answered and when, the decision to-do
@@ -52,7 +54,7 @@ each problem with its fix; it exits non-zero when something is broken.
 "Use this Basecamp project with the firstmate login" means:
 
 ```sh
-python3 $SYNC/sync.py init <project URL> --login firstmate --agent <the firstmate login's person id> --home <this home> --dry-run
+basecamp-mate init <project URL> --login firstmate --agent <the firstmate login's person id> --home <this home> --dry-run
 ```
 
 Read the printed config, then run it again without `--dry-run`. It refuses rather than
@@ -78,7 +80,7 @@ in the captain's company, or with an email at the domain, ask the agent things
 account (others in that company) and listens only to the captain on a personal one;
 `--no-participants-company` overrides that, and a re-run keeps an existing config's
 setting. Someone heard in one project only goes in the config's `project_people`
-(`{"<project id>": [person ids]}`). `sync.py access` prints who gets through, and where.
+(`{"<project id>": [person ids]}`). `basecamp-mate access` prints who gets through, and where.
 Add only what the owner names: widening
 trust is the owner's call. Prefer ids or exact names: Basecamp masks other people's email
 addresses unless the login is an account admin, so an email or a domain usually matches
@@ -124,7 +126,7 @@ and release the hold here as usual.
 
 ## Decisions as to-dos
 
-A decision about an existing to-do or card goes on it by default: `python3 $SYNC/sync.py
+A decision about an existing to-do or card goes on it by default: `basecamp-mate
 decide --home <home> --config <config> --on <to-do or card id or URL> --question "<plain
 question>" --body-file <comment> [--key <key>]` comments there and adds a step assigned to
 the decider (the captain, or an operator with `--decider`); their comments and boosts there
@@ -133,7 +135,7 @@ step once it is carried out. The to-do or card itself is never completed for the
 
 With `todos` on, put each other item waiting on the captain (a decision, approval, merge call,
 credential or login) to them as one to-do instead:
-`python3 $SYNC/sync.py todo create --home <home> --config <config> --key <stable key> --title "<plain question>" --body-file <file>`,
+`basecamp-mate todo create --home <home> --config <config> --key <stable key> --title "<plain question>" --body-file <file>`,
 with a Markdown description of the evidence, consequence, options, recommendation and the
 full URL of every PR. It goes where the config's `todos` says (this project unless it names
 another `project` or a `list`); `--project <id>`, `--list <id>` or `--card-table <id>
@@ -141,14 +143,14 @@ another `project` or a `list`); `--project <id>`, `--list <id>` or `--card-table
 included, is its own repeatable `--subtask "<question>"` by default, the title names the
 topic and the description holds only context, never a question outside the subtasks (each a native
 Basecamp subtask of the to-do, numbered from 1 in order; basecamp CLI 0.12.0+), complete
-each as it is answered with `sync.py todo subtask --todo <key> --number <n>`, and the to-do
+each as it is answered with `basecamp-mate todo subtask --todo <key> --number <n>`, and the to-do
 completes once all are done. Their comment comes back as a `todo-comment` record, and their
 boost on the to-do or on any comment under it (yours included) as a `boost` record. A decision: act
 on it (relaying first if this is not the main firstmate's home), then
-`sync.py todo complete --todo <key>`, which completes the to-do and reads it back. A decision
+`basecamp-mate todo complete --todo <key>`, which completes the to-do and reads it back. A decision
 to-do made outside `todo create` (by hand, or in another project) is adopted first with
-`sync.py todo track --key <key> --todo <id> --project <bucket>`, then completed with
-`sync.py todo complete --todo <id>`. When `decide` already put a step on it, `todo track`
+`basecamp-mate todo track --key <key> --todo <id> --project <bucket>`, then completed with
+`basecamp-mate todo complete --todo <id>`. When `decide` already put a step on it, `todo track`
 makes that record (under the key `decide` gave it) your own decision to-do, but only when
 your login created the to-do; on anyone else's, only the steps are ever completed. Never
 complete one with the `basecamp` CLI.
@@ -161,7 +163,7 @@ decision to-do once you have acted on the answer, not when it arrives. `todo com
 decision `decide` put on a to-do or card, `todo complete` completes and reads back only its
 decision steps, and that to-do or card stays open): it is not done, so never report it done.
 Feedback that is not a decision: act on it and answer with
-`sync.py reply --recording <comment id>`; the to-do stays open. Complete a to-do settled
+`basecamp-mate reply --recording <comment id>`; the to-do stays open. Complete a to-do settled
 another way (the captain merged the PR themselves).
 
 ## To-do requests
@@ -175,24 +177,24 @@ firstmate's, relay it first, like a comment). From a participant it is informati
 never a captain decision: do it only when it is plainly within what the captain already
 wants, else ask the captain with a decision to-do. Its later comments and boosts arrive as
 `todo-comment` and `boost` records with `request: true` (more about the same request:
-answer with `sync.py reply --recording <comment id>` or post progress with
-`sync.py todo comment --todo <key>`), an edit as `todo-request-update` (adjust to the new
+answer with `basecamp-mate reply --recording <comment id>` or post progress with
+`basecamp-mate todo comment --todo <key>`), an edit as `todo-request-update` (adjust to the new
 text), and its closing by someone else as `todo-request-closed` (`reason` completed,
 unassigned, trashed, archived or not_found: stop, note it in the backlog, nothing to complete). When the
 work is done, comment what was done with full links, then
-`sync.py todo complete --todo <key>` (the key is `request-<to-do id>`). To-dos assigned to
+`basecamp-mate todo complete --todo <key>` (the key is `request-<to-do id>`). To-dos assigned to
 anyone else are ignored.
 
 **Scheduled to-dos.** Every request record carries `due_on` (null when undated) and
 `repeats` (Basecamp's repetition rule, null when it does not repeat), and, with the
 config's `schedule`, `when` and its `list`: `ask` (comment to ask whether to do it on the
-due date or before, then remember the answer for that list with `sync.py schedule set
+due date or before, then remember the answer for that list with `basecamp-mate schedule set
 --list <list> --dated due|before`, or `--recurring` for a repeating one), `due` (on the due
 date) or `before` (before it), as the home's defaults say. Without `when`, a scheduled
 request is done on its due date, not before when its description says so; it stays open
 until then. Basecamp alone owns the schedule: a moved due date or a changed or removed rule
 arrives as a `todo-request-update` with the new `due_on` and `repeats`, and on the day,
-before acting, re-read it with `sync.py todo show --todo <key>` (read-only) instead of
+before acting, re-read it with `basecamp-mate todo show --todo <key>` (read-only) instead of
 trusting a date saved earlier. For a repeating to-do, do the occurrence on its date,
 comment the results with full links, and `todo complete` it; Basecamp makes the next
 occurrence as a new to-do, which the sweep records once as a new `todo-request` with
@@ -215,8 +217,8 @@ assigns to this home's login is a request handled exactly like a to-do request. 
 arrives once as a `card-request` (key `request-<card id>`), its edits and closing as
 `card-request-update` and `card-request-closed`, and its comments and boosts as
 `todo-comment` and `boost` records with `request: true` and `type: "card"`. Answer with
-`sync.py reply` or `sync.py todo comment --todo <key>`; when the work is done,
-`sync.py todo complete --todo <key>` completes the card, which Basecamp shows by moving it
+`basecamp-mate reply` or `basecamp-mate todo comment --todo <key>`; when the work is done,
+`basecamp-mate todo complete --todo <key>` completes the card, which Basecamp shows by moving it
 to the table's Done column. Cards the card mirror makes from the backlog are never
 requests.
 
@@ -229,8 +231,8 @@ the `card` it is on (`id`, `title`, `url`), its edits and closing as
 Only the step is yours: the card is someone else's, so of its comments only those for you
 arrive, as `todo-comment` records with `request: true` and `type: "step"`: one that
 @mentions or Replies to you (`why` `addressed`) and the first after your own comment there
-(`why` `awaiting`); the rest are skipped. `sync.py todo comment --todo <key>` comments on
-the card, `sync.py reply` answers a comment there, and `sync.py todo complete --todo <key>`
+(`why` `awaiting`); the rest are skipped. `basecamp-mate todo comment --todo <key>` comments on
+the card, `basecamp-mate reply` answers a comment there, and `basecamp-mate todo complete --todo <key>`
 checks the step off, leaving the card as it is.
 
 ## One home per project and login
@@ -239,10 +241,10 @@ Two homes on this computer that watch the same project, the same login's Pings, 
 account-wide to-do requests with the same Basecamp login would each relay the same input.
 So each timer run claims what its config watches, and a run beside another home's live
 claim that overlaps is refused: it reads nothing and logs `FAILED duplicate run`, naming
-the other home (once, then hourly). A chat watched with `sync.py watch` never refuses a
+the other home (once, then hourly). A chat watched with `basecamp-mate watch` never refuses a
 run; its chat is skipped while another home on this login reads that project. A claim stops blocking within 10 minutes of its home's
 last run, so a stopped timer or a removed config frees it. `basecamp-mate status` lists
-every claim, live or stale, and any sync.py running without one; `basecamp-mate doctor`
+every claim, live or stale, and any `sync.py` running without one; `basecamp-mate doctor`
 flags overlapping homes. `"allow_duplicate": true` in a config (or `--allow-duplicate` on
 one run) runs both anyway; set it only on the owner's word.
 
@@ -285,7 +287,7 @@ that read.
   every recommendation on the card is approved as recommended; one from an operator says so.
 - `question`, `chat-question`: if it only asks for information within this home's scope,
   answer it directly:
-  `python3 $SYNC/sync.py reply --home <home> --config <home>/data/basecamp-sync/config.json --recording <comment or line id> --body-file <file>`.
+  `basecamp-mate reply --home <home> --config <home>/data/basecamp-sync/config.json --recording <comment or line id> --body-file <file>`.
   When the whole answer is an acknowledgement, a thanks, "done" or a plain yes, answer with a
   boost on it instead of a comment: `--boost "<text>"` in place of `--body-file` (16
   characters or fewer, for example `--boost "Done ✅"`). Every `reply` takes either.
@@ -299,7 +301,7 @@ that read.
   treat each as addressed to you.
 - `ping`: a line the captain wrote to this home's login in a Ping (a direct message, in a
   bucket of its own). Treat it like a `chat-question` from an `every_line` chat, and answer
-  in the Ping with `sync.py reply --recording <line id>`; never with the `basecamp` CLI.
+  in the Ping with `basecamp-mate reply --recording <line id>`; never with the `basecamp` CLI.
   In a group Ping (three or more people) only a line that @mentions you or directly
   follows your own line arrives; the rest is skipped. A line of
   uploads right after the person's relayed line comes as that record's `attachments`.
@@ -313,7 +315,7 @@ that read.
   question), or on a thread only you and its author are in, counting its maker and
   commenters (`why` `two-party`); every other comment on a followed thread is skipped, with a `skipped comment`
   line in `sync.log`. Handle it like a card `comment` (relay outside the main firstmate's
-  home), and answer there with `sync.py reply --recording <comment id>`.
+  home), and answer there with `basecamp-mate reply --recording <comment id>`.
   When your reply on a followed thread asks something and the answer may come without an
   @mention, add `--awaiting`: the next comment there from anyone listened to within 7 days
   reaches you once. Without it, a plain answer on someone else's thread is skipped. With `"mentions": {"scope":
@@ -332,7 +334,7 @@ that read.
   assigned to this home's login (`assigned_steps`); see "Card steps assigned to you".
 - `message-comment`: the captain commented on a Message Board post this home made (a
   report); it is feedback or an instruction on it. Act on it (relaying first outside the
-  main firstmate's home), then answer with `sync.py reply --recording <comment id>`.
+  main firstmate's home), then answer with `basecamp-mate reply --recording <comment id>`.
 - `boost`: the captain boosted something being watched (`surface`: chat, ping, card,
   card-comment, todo, todo-comment, checkin-answer, message, message-comment, thread-comment); a boost
   can carry short text. Only a boost on your own comment, line, card, message or answer
@@ -350,7 +352,7 @@ that read.
   "Decisions as to-dos") asking how such events should be handled: start monitoring them
   and how, ignore them, or something else. Act on the answer (monitoring needs a change to
   the sync: relay it to the main firstmate), then record it with
-  `python3 $SYNC/sync.py unmonitored handle --home <home> --config <config> --key '<key>' --decision <text>`
+  `basecamp-mate unmonitored handle --home <home> --config <config> --key '<key>' --decision <text>`
   so that kind stays quiet; `unmonitored forget --key '<key>'` raises it again next time.
 - `advisory`, `advisory-update`, `advisory-unreadable` (`advisories` config): a GitHub
   security advisory first seen in triage or draft, its later publishing or closing, or a
@@ -369,23 +371,23 @@ that read.
   made to the captain as a decision to-do. Never dismiss or change the alert on GitHub.
 - `checkin`: a check-in question came due today. Work out the answer within this home's
   scope and post it once with
-  `python3 $SYNC/sync.py answer --home <home> --config <home>/data/basecamp-sync/config.json --question <question id> --body-file <file>`.
+  `basecamp-mate answer --home <home> --config <home>/data/basecamp-sync/config.json --question <question id> --body-file <file>`.
   A question that is an instruction (e.g. "Run /stow and report") is carried out first,
   and the answer reports what was done.
 - To post a report (only when `message_board` is set):
-  `python3 $SYNC/sync.py post-message --home <home> --config <config> --subject <text> --body-file <file>`
+  `basecamp-mate post-message --home <home> --config <config> --subject <text> --body-file <file>`
   (Markdown); each run posts a new message.
 - After you ask someone a question in a chat outside the project (for example with `reply`
   to their line there), watch that chat so their plain answer reaches you without an
   @mention:
-  `python3 $SYNC/sync.py watch --home <home> --config <home>/data/basecamp-sync/config.json --chat <URL> --until <YYYY-MM-DD>`.
+  `basecamp-mate watch --home <home> --config <home>/data/basecamp-sync/config.json --chat <URL> --until <YYYY-MM-DD>`.
   Pass the `url` of the line you replied to (the record's `url`, ending in `@<line id>`):
   the watch starts after the line the URL names (else the chat's newest line), so an
   answer posted before `watch` runs is not missed, while older lines are never relayed,
   even when a late notification names one; your own lines never are.
   Every line of the people the sync listens to comes through, so a plain answer without
   `?` reaches you. Their lines arrive as `chat-question` records carrying
-  `project`; answer with `reply`. Once answered, stop with `sync.py unwatch --chat <URL>`
+  `project`; answer with `reply`. Once answered, stop with `basecamp-mate unwatch --chat <URL>`
   (`--until` also ends it). A chat in the config's `chats` needs no watch, and a Ping is
   refused (the Ping reader relays it). If `watch` warns, or `sync.log` says `watch:
   skipping watched chat`, another home on this login reads that project: while it runs,
@@ -394,7 +396,7 @@ that read.
 - With `timesheet` in the config, your active time on each to-do or card is posted to its
   timesheet once per finished day, read from the Claude Code transcripts you name. When
   work on a to-do or card starts, run
-  `python3 $SYNC/sync.py timesheet start --home <home> --config <config> --key <task id> --on <to-do or card URL> --workdir <dir>`
+  `basecamp-mate timesheet start --home <home> --config <config> --key <task id> --on <to-do or card URL> --workdir <dir>`
   with a directory only that work runs in (a worker's worktree, never the home; `start`
   refuses one another key is counting), again with the same key for each other directory
   the work runs in (a to-do or card
@@ -407,7 +409,7 @@ that read.
   with `timesheet start --on`.
 - To put a question or decision to the owner in chat (only when `ask_chat` is set), post
   one per line with
-  `python3 $SYNC/sync.py ask --home <home> --config <home>/data/basecamp-sync/config.json --body-file <file>`;
+  `basecamp-mate ask --home <home> --config <home>/data/basecamp-sync/config.json --body-file <file>`;
   it @mentions the owner.
 - A FAILED run: read `sync.log` and run
   `$SYNC/bin/basecamp-mate doctor`, which names the problem and its fix; a token failure needs
@@ -432,7 +434,7 @@ The main firstmate's own home answers its questions itself rather than relaying.
   card, comments, mention handles, search, links) as the agent's login
   (`BASECAMP_PROFILE=<profile> basecamp-axi ...`), as the home's defaults say; the sync
   itself never uses it.
-- Post, comment, complete, delete, archive or trash anything in Basecamp outside `sync.py`
+- Post, comment, complete, delete, archive or trash anything in Basecamp outside `basecamp-mate`
   and its commands (`reply`, `ask`, `answer`, `todo create|track|comment|complete|subtask`, `decide`,
   `post-message`), or hand-edit `todos.json`, `pings.json`, `notifications.json`, `threads.json`, `timer.json`, `assigned-todos.json`, `participants.json`, `companies.json`, `blocked.json` or `unmonitored.json`.
   The sync's automatic posts are a release announcement (releases only: GitHub releases
@@ -445,12 +447,12 @@ The main firstmate's own home answers its questions itself rather than relaying.
 
 Acknowledgements are the sync's. With the config's `acknowledge` `read` (a new home: 👀) it
 goes on everything read; without it, 👀 on a captain question means "looking into it" and
-👍 on a comment or card means "got it". `sync.py reply` removes the read boost once
+👍 on a comment or card means "got it". `basecamp-mate reply` removes the read boost once
 answered, with a comment or line or with `--boost`. When a relayed comment, line, mention
 or boost is not for you (meant for someone else, or needing nothing from you), run
-`python3 $SYNC/sync.py dismiss --home <home> --config <home>/data/basecamp-sync/config.json --recording <id> --reason "<a few words>"`
+`basecamp-mate dismiss --home <home> --config <home>/data/basecamp-sync/config.json --recording <id> --reason "<a few words>"`
 instead of answering: it removes the read boost and records the item as not for you in the
-relay ledger (`relay.jsonl`), which `sync.py stats` reports as the noise rate. With `acknowledge` `decided` (a new home: 👍), `todo complete` and `todo subtask`
+relay ledger (`relay.jsonl`), which `basecamp-mate stats` reports as the noise rate. With `acknowledge` `decided` (a new home: 👍), `todo complete` and `todo subtask`
 put it on each deciding comment once the decision is carried out. A boost on a decision
 step (a subtask) arrives as a `boost` with `surface` `subtask` and `step`: that decision's
 answer. Don't add or remove acknowledgements by hand.

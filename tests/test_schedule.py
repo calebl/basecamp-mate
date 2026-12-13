@@ -32,7 +32,7 @@ class Timing(AssignBase):
         self.assertEqual((rec["when"], rec["list"]), ("ask", LIST))
         body = behaviors.inbox_note(rec, "1", "2")[1]
         self.assertIn("no one has said yet whether this list's dated to-dos are done on the due date or before it", body)
-        self.assertIn(f"sync.py schedule set --list {LIST} --dated due|before", body)
+        self.assertIn(f"basecamp-mate schedule set --list {LIST} --dated due|before", body)
 
     def test_the_answer_remembered_for_its_list_wins_then_the_remembered_default(self):
         self.sync().schedule_set("dated", "before", LIST)

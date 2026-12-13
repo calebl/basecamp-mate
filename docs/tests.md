@@ -37,7 +37,7 @@ note's request id, kind, why, recording, text and agent, none on a dry run, a `s
 beside the filter's log line, `answered` from `reply` and `--boost`, `dismiss` (the read boost
 taken off and the outcome recorded, by the CLI, refused for an id nothing relayed, a no-op on
 an item answered by `reply` or by a to-do command on its key, a dry run, an item from before the ledger, a `not_found` recording), the
-note's dismiss line, the ledger kept out of the backup, and `sync.py stats`: counts per week
+note's dismiss line, the ledger kept out of the backup, and `basecamp-mate stats`: counts per week
 and in total, the noise rate, the top noise source first, `--since` and `--until`, answered
 winning over dismissed and a to-do key answering only earlier items, and tokens from
 transcripts (session total with each message once, subagents included, per-item spans
@@ -46,9 +46,9 @@ missing directory, `--json`), and an outcome never reaching an item relayed afte
 `tests/test_schedule.py` covers when scheduled requests are done: `when` and `list` on a
 dated request (`ask` until its list has an answer), the list's remembered answer winning
 over the remembered default, the recurring default, nothing on an undated request or
-without `schedule`, an edit and `todo show` carrying it, `sync.py schedule set|show` and
+without `schedule`, an edit and `todo show` carrying it, `basecamp-mate schedule set|show` and
 `init`'s new-home default;
-`tests/test_decision_steps.py` covers `sync.py decide`: a comment and a step assigned to the
+`tests/test_decision_steps.py` covers `basecamp-mate decide`: a comment and a step assigned to the
 captain, tracked from then on, the captain's comment there relayed with `on`, their checking
 the step recorded once (the agent's own never), the to-do or card itself never completed, a
 step joining a tracked request without completing it, a reopened step on a request that is
@@ -69,7 +69,7 @@ defaults and bounds;
 a Ping), `"participants": {"company"}` (a colleague heard and an outsider not, one read per
 person a run, the last company known standing in, an unknown company admitting no one and
 getting no automatic reply, a company by id, a colleague's assignment neither a request nor
-answered), `sync.py access` (people `init` found only in the account listed as operators
+answered), `basecamp-mate access` (people `init` found only in the account listed as operators
 and people), and `init`'s account-aware default (a personal account the
 captain only, the agent's own person and a client not making a team, a team account the
 company, a failed read the captain only, an existing config kept, the flags overriding);
@@ -85,7 +85,7 @@ read, a boost on someone else's recording, an assigned card's approval, and no f
 a profile; `tests/test_runs.py` covers the run guard: claiming, refusing and naming another
 home's live overlapping run (project, login by person or profile, Pings), logging it once
 then hourly, stale, removed and recycled-pid claims, the override, dry runs, commands,
-`sync.py status`, and `doctor`'s overlap check;
+`basecamp-mate status`, and `doctor`'s overlap check;
 `tests/test_complete.py` covers writes that cannot fail silently: a decision to-do made
 outside `todo create` in another project, adopted with `todo track --project` and completed
 with `todo complete` (completion in its own project, read back), a completion the read-back
@@ -94,7 +94,7 @@ already completed getting no write, refused while Basecamp lists one of its subt
 (named by title and id) and completed once it is done, one `decide` already tracks adopted
 in place when the agent created it (completed with its last step) and left to its steps
 when someone else did, the wrong login refused, a dry run,
-and no `sync.py complete` command; `todo complete` recording nothing while the
+and no `basecamp-mate complete` command; `todo complete` recording nothing while the
 read-back shows the to-do open, completing again one recorded completed that Basecamp shows
 open, reading a request once before it writes, an id naming the open entry over an older
 one (`todo show` keeps the first), a step deleted in Basecamp skipped, a repeating request
@@ -170,7 +170,7 @@ access list (a blocked stranger answered there, `people` heard everywhere and
 `project_people` only in their project), off by default and with the project scope, a
 malformed setting refused, the configured project's records unchanged, the run claim and
 `doctor`'s check for two homes running it with one login, and the inbox note naming the
-project; `tests/test_chat_watch.py` covers `sync.py watch` and `unwatch`: a `Chat`
+project; `tests/test_chat_watch.py` covers `basecamp-mate watch` and `unwatch`: a `Chat`
 notification for a watched chat in another project recorded as a `chat-question` carrying
 its project, acknowledged, marked read and noted, and the same line in an unwatched chat
 ignored, a watch read by the sweep without mentions anywhere, the first read starting after
@@ -214,8 +214,8 @@ account-wide with one login) with the CLIs, `systemctl` and `run.sh` stubbed.
 `tests/test_inbox_replies.py` covers the inbox replies, with fm-inbox.sh's note and reply
 records written as it writes them: a reply to a chat-question note posted in the chat once
 with its read boost taken off (a handled note or one still waiting), no post again on later
-runs or from `sync.py reply` after it, the first run posting none of the replies already
-there, a question already answered with `sync.py reply` skipped, notes not made for this
+runs or from `basecamp-mate reply` after it, the first run posting none of the replies already
+there, a question already answered with `basecamp-mate reply` skipped, notes not made for this
 home's records (the mate app's, a terminal's, another home's) left alone, a failed post
 logged once and retried until it posts without holding up a later reply, a reply the login
 refuses retried, a check-in or request skipped, a Ping and a mention answered where they

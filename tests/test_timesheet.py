@@ -337,7 +337,7 @@ class Posting(TimesheetBase):
         self.assertEqual((recs[0]["key"], recs[0]["days"]), ("no-card", {DAY: 1.0}))
         rid, body = behaviors.inbox_note(recs[0], "1111111", PROJECT)
         self.assertTrue(rid.startswith("basecamp-timesheet-unmapped-no-card-"))
-        self.assertIn("sync.py timesheet start --key no-card --on", body)
+        self.assertIn("basecamp-mate timesheet start --key no-card --on", body)
         self.side("todos.json", {"no-card": {"todo": 5150, "url": "https://x/todos/5150"}})
         self.post()
         self.assertEqual([p for p, _ in self.stub.entries()], [(PROJECT, 5150)])

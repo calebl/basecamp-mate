@@ -557,7 +557,7 @@ class Unmonitored(NotifBase):
         [(rid, body, *_)] = self.stub.notes
         self.assertEqual(rid, "basecamp-unmonitored-chat.line.created-Chat::Lines-10")
         self.assertIn("nothing monitors: chat.line.created on Chat::Lines 'Chat'", body)
-        self.assertIn("sync.py unmonitored handle --key 'chat.line.created/Chat::Lines'", body)
+        self.assertIn("basecamp-mate unmonitored handle --key 'chat.line.created/Chat::Lines'", body)
         self.assertEqual(self.stub.marked, [["10"]])
         self.assertFalse([p for p in self.stub.gets() if "/recordings/" in p])  # the notification says enough
 

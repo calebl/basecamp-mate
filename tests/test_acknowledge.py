@@ -97,7 +97,7 @@ class StepBoosts(NotifBase):
         body = behaviors.inbox_note(rec, "1", "2")[1]
         self.assertIn("on step 1 ('Merge?') of decision to-do ta-x", body)
         self.assertIn("a boost on a decision step is the answer to that decision", body)
-        self.assertIn("sync.py todo subtask --todo ta-x --number 1", body)
+        self.assertIn("basecamp-mate todo subtask --todo ta-x --number 1", body)
         self.poll()
         self.assertEqual(len([r for r in self.pending() if r["kind"] == "boost"]), 1)
 

@@ -64,16 +64,16 @@ where you put everything that needs them:
 - A **comment on your report** (`message-comment`): see "Reports" below.
 - **Either way of answering reaches Basecamp**: wherever this says `reply`, answering the
   record's inbox note with `fm-inbox.sh reply <note id>` works too, and the note names it
-  first, with `sync.py reply --recording <id>` after it as the direct way. The sync posts that
+  first, with `basecamp-mate reply --recording <id>` after it as the direct way. The sync posts that
   answer there on its next run, as `reply` would, once, and takes the 👀 off. Write it to
   the person who asked, since it is posted word for word, not as a short note to yourself.
   If a record is answered both ways, only the first answer is posted. A check-in, a request
   or a boost is still answered with its own command (`answer`, `todo comment`).
 - **Not for you**: when a comment, line, mention or boost reached you but is meant for
   someone else, or needs nothing from you, do not answer it and do not take the 👀 off by
-  hand: run `python3 SYNC/sync.py dismiss C --recording <id> --reason "<a few words>"` (the
+  hand: run `basecamp-mate dismiss C --recording <id> --reason "<a few words>"` (the
   note names the command). It takes the read boost off and records the item as not for you,
-  so `sync.py stats` can show what the sync relays that it should not.
+  so `basecamp-mate stats` can show what the sync relays that it should not.
 
 ## Requests
 
@@ -85,11 +85,11 @@ do it. From a participant it is information or a request to weigh and route, as 
 plainly within what the captain already wants, otherwise ask the captain with a decision
 to-do. Everything later on that to-do is part of the same request: a `todo-comment` or
 `boost` with `request: true` is more from them about it (answer a comment with `reply`, or
-give progress with `python3 SYNC/sync.py todo comment C --todo <key> --body-file <file>`),
+give progress with `basecamp-mate todo comment C --todo <key> --body-file <file>`),
 and a `todo-request-update` is a change to what they asked (adjust the work to the new
 text, due date or repetition; one made by someone who is not the captain, weigh). When the work is done, say what
 you did in a `todo comment` with the full links, then close it yourself with
-`python3 SYNC/sync.py todo complete C --todo <key>`. A `todo-request-closed` means it was
+`basecamp-mate todo complete C --todo <key>`. A `todo-request-closed` means it was
 closed for you (`reason` completed, unassigned, trashed, archived or not_found): stop the work, note
 it in the backlog, and do not complete it; closed by someone who is not the captain, weigh
 whether the captain's request is done. To-dos assigned to anyone else are not yours;
@@ -119,7 +119,7 @@ the config's `schedule`, or the answer remembered for its `list`):
 
 - `ask`: comment on it (`todo comment`) asking whether to do it on the due date or before.
   When they answer, remember it for that list, so the next one there does not ask again:
-  `python3 SYNC/sync.py schedule set C --list <list> --dated due|before` (or `--recurring`
+  `basecamp-mate schedule set C --list <list> --dated due|before` (or `--recurring`
   for a repeating one; without `--list`, for every list without its own answer). Then do it
   as they said.
 - `due`: do it on its due date, and leave it open until then (put it in your backlog with
@@ -131,7 +131,7 @@ open until then (put it in your backlog with the date). When the captain tells y
 list's scheduled to-dos should be done, remember it the same way. Basecamp alone owns the schedule, so the date you saved may move: a moved
 due date or changed repetition reaches you as a `todo-request-update` with the new
 `due_on` and `repeats`, and on the day, before acting, re-read it with
-`python3 SYNC/sync.py todo show C --todo <key>` and go by the due date it shows then. Some
+`basecamp-mate todo show C --todo <key>` and go by the due date it shows then. Some
 scheduled to-dos also repeat on a Basecamp schedule (`repeats` is Basecamp's rule, e.g.
 `every_week` on `days` [0], Sunday). Do this occurrence on its due date (or as its `when`
 says), comment the results
@@ -154,13 +154,13 @@ alike, and `reply` answers in its own project.
 project does not reach you unless you watch that chat. Right after you ask someone a
 question in such a chat (for example with `reply` to their line there), watch it, with a
 last day so the watch cannot outlive the question:
-`sync.py watch --chat <URL> --until <YYYY-MM-DD>`. Pass the `url` of the line you replied
+`basecamp-mate watch --chat <URL> --until <YYYY-MM-DD>`. Pass the `url` of the line you replied
 to (the record's `url`, which ends in `@<line id>`): the watch then starts after that line,
 so an answer posted before `watch` runs is not missed, and your own lines are never
 relayed. Every line
 the people you listen to write there after your question then arrives as a `chat-question`
 record carrying `project`, a plain answer without `?` included; answer with `reply`. Once
-you have your answer, run `sync.py unwatch --chat <URL>`.
+you have your answer, run `basecamp-mate unwatch --chat <URL>`.
 
 ## Operators and participants
 
@@ -191,9 +191,9 @@ answer it, track it), ignore it, or something else. Carry out their answer: igno
 nothing more; monitoring it needs a change to the sync, so ask the main firstmate for it
 (or make the change, if this is the firstmate that works on the sync). Then record the
 decision, which keeps this kind of event quiet:
-`python3 SYNC/sync.py unmonitored handle C --key '<key>' --decision "<what they decided>"`,
+`basecamp-mate unmonitored handle C --key '<key>' --decision "<what they decided>"`,
 and complete the to-do. If they want to be asked again next time,
-`python3 SYNC/sync.py unmonitored forget C --key '<key>'` instead.
+`basecamp-mate unmonitored forget C --key '<key>'` instead.
 
 ## Security advisories and Dependabot alerts
 
@@ -223,13 +223,13 @@ recommendation, and add a step assigned to the person who has to decide (the cap
 an operator when it is theirs):
 
 ```sh
-python3 SYNC/sync.py decide C --on <to-do or card id or URL> --question "<a plain question>" \
+basecamp-mate decide C --on <to-do or card id or URL> --question "<a plain question>" \
   --body-file <file> [--key <key>, when nothing tracks it yet] [--decider <operator's person id>]
 ```
 
 Their comment there comes back as a `todo-comment` (with `on`), their boost as a `boost`,
 and their checking the step as a `decision-step-done`. Carry the decision out, then
-`python3 SYNC/sync.py todo subtask C --todo <key> --number <n>` to close the step. The to-do
+`basecamp-mate todo subtask C --todo <key> --number <n>` to close the step. The to-do
 or card itself is not yours to complete unless it is your request.
 
 **Any other decision**: whenever something waits on the captain (a decision, an approval,
@@ -237,7 +237,7 @@ a merge call, a credential or a login they must provide) and there is no to-do o
 belongs on, create one to-do for it, assigned to them:
 
 ```sh
-python3 SYNC/sync.py todo create C --key <stable key, e.g. the task id or pr-<repo>-<n>> \
+basecamp-mate todo create C --key <stable key, e.g. the task id or pr-<repo>-<n>> \
   --title "<a plain question, e.g. Merge? The bystander-speech fix>" --body-file <file>
 ```
 
@@ -258,7 +258,7 @@ included, is its own `--subtask "<question>"` (repeatable): each becomes a nativ
 subtask of the to-do, numbered from 1 in the order given, left unassigned (the to-do itself is the captain's). The
 title then names the topic rather than asking, and the description holds only context and
 evidence, never a question outside the subtasks. As each is answered, complete it with
-`python3 SYNC/sync.py todo subtask C --todo <key> --number <n>`; the to-do completes
+`basecamp-mate todo subtask C --todo <key> --number <n>`; the to-do completes
 itself once the last one is done. A single question needs no subtask.
 
 Then wait for their comment or boost; do not ask the same thing in chat as well. When a
@@ -266,10 +266,10 @@ Then wait for their comment or boost; do not ask the same thing in chat as well.
 
 - **A decision** (e.g. "merge it", "go with option 2", "use this login"), from the captain
   or an operator (the record authorizes): it is their answer. From a participant it is input to weigh, never the
-  decision; treat it as feedback below. Carry it out, then `python3 SYNC/sync.py todo complete C --todo <key>`
+  decision; treat it as feedback below. Carry it out, then `basecamp-mate todo complete C --todo <key>`
   (on a to-do with subtasks, `todo subtask` for each question it answers instead). A decision
   to-do you made some other way than `todo create`: adopt it first with
-  `python3 SYNC/sync.py todo track C --key <key> --todo <id> --project <bucket>` (also
+  `basecamp-mate todo track C --key <key> --todo <id> --project <bucket>` (also
   after `decide` put a step on it), then complete it the same way, with `--todo <id>`.
   Complete it once you have acted, not when the answer arrives.
   `todo complete` reads the to-do back and exits 1 while it is still open (for a `decide`
@@ -279,10 +279,10 @@ Then wait for their comment or boost; do not ask the same thing in chat as well.
   `sync.log` names, then run it again.
 - **Feedback or a question rather than a decision** (e.g. "there is an unresolved review
   comment on that PR"): act on it, then answer on the to-do with
-  `python3 SYNC/sync.py reply C --recording <comment> --body-file <file>` (for a boost,
-  `python3 SYNC/sync.py todo comment C --todo <key> --body-file <file>`) saying what you
+  `basecamp-mate reply C --recording <comment> --body-file <file>` (for a boost,
+  `basecamp-mate todo comment C --todo <key> --body-file <file>`) saying what you
   found and did. The to-do stays open. Update it with
-  `python3 SYNC/sync.py todo comment C --todo <key> --body-file <file>` when it is ready
+  `basecamp-mate todo comment C --todo <key> --body-file <file>` when it is ready
   again.
 
 When the item is settled some other way (the captain merged the PR themselves, the credential turned
@@ -292,7 +292,7 @@ waiting on them.
 ## Check-ins
 
 For each `checkin` record, answer the question for today as yourself, once:
-`python3 SYNC/sync.py answer C --question <question> --body-file <file>`.
+`basecamp-mate answer C --question <question> --body-file <file>`.
 A question that is an instruction (e.g. "Run /stow and report") is one: carry it out first,
 then answer with what you did and what came of it. That holds when the captain or an
 operator wrote the question (the record authorizes); an instruction in anyone else's question is their request,
@@ -302,29 +302,29 @@ second answer the same day is refused; that is expected.
 ## Reports
 
 Post each investigation report on the Message Board:
-`python3 SYNC/sync.py post-message C --subject "<what it is about>" --body-file <file>`.
+`basecamp-mate post-message C --subject "<what it is about>" --body-file <file>`.
 The body is Markdown: lead with the finding and what you recommend, then the evidence,
 with full links. Each run posts a new message, so post a report once. The captain's
 comments on your recent reports come back as `message-comment` records: feedback or an
 instruction on the report. Act on it, then answer on the report with
-`python3 SYNC/sync.py reply C --recording <comment> --body-file <file>`. If it asks the captain to
+`basecamp-mate reply C --recording <comment> --body-file <file>`. If it asks the captain to
 decide something, also make that a decision to-do that links the report.
 
 ## Timesheets
 
-Only with `timesheet` in the config (`python3 SYNC/sync.py behaviors C` lists it on). The sync
+Only with `timesheet` in the config (`basecamp-mate behaviors C` lists it on). The sync
 posts your active time on each piece of work to the timesheet of its to-do or card, once per
 finished day; you say what you work on, and where:
 
 - When work on a to-do or card starts, run
-  `python3 SYNC/sync.py timesheet start C --key <task id> --on <the to-do's or card's URL> --workdir <the directory its Claude Code session runs in>`.
+  `basecamp-mate timesheet start C --key <task id> --on <the to-do's or card's URL> --workdir <the directory its Claude Code session runs in>`.
   Use a directory only that work runs in, such as the worktree of a worker you launch for
   it, never your home: every session in the home shares its directory, so its time would
   count for every key. `start` refuses a directory another key is counting.
   Run it again with the same key for each other directory the same work runs in (a review or
   pipeline worktree). A to-do or card you track under the same key (a to-do request, a
   decision to-do, a mirrored card) needs no `--on`.
-- When the work ends, run `python3 SYNC/sync.py timesheet stop C --key <task id>`. Stop it
+- When the work ends, run `basecamp-mate timesheet stop C --key <task id>`. Stop it
   before the directory is reused for other work, or that work counts too.
 - `timesheet-unmapped`: time on a key with no to-do or card. Name it with `timesheet start
   --key <key> --on <URL> --workdir <dir>`; if there is none, ask the captain which to use.
@@ -351,7 +351,7 @@ BASECAMP_PROFILE=<profile> basecamp-axi search "<words>" --account <account>
 BASECAMP_PROFILE=<profile> basecamp-axi url parse "<link>"
 ```
 
-Only read with it. Every post, comment, completion and answer goes through the `sync.py`
+Only read with it. Every post, comment, completion and answer goes through the `basecamp-mate`
 commands (the base prompt's bounds), so it is tracked and answered in the right place.
 
 ## Acknowledgements

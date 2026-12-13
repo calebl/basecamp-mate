@@ -1906,7 +1906,7 @@ def timing(rec):
     """A scheduled request's `when` for its note, as a fact: the answer known for its list, or that none is yet."""
     which = "repeating" if rec.get("repeats") else "dated"
     lst = rec.get("list")
-    remember = f"sync.py schedule set --list {lst} --{'recurring' if rec.get('repeats') else 'dated'} due|before"
+    remember = f"basecamp-mate schedule set --list {lst} --{'recurring' if rec.get('repeats') else 'dated'} due|before"
     return {"ask": f"no one has said yet whether this list's {which} to-dos are done on the due date or before it "
                    f"({remember} remembers the answer)",
             "due": f"this list's {which} to-dos are done on their due date",
@@ -1947,7 +1947,7 @@ def inbox_note(rec, account, project, target="firstmate"):
     if kind in ("comment", "question"):
         rid = rec.get("comment")
         what = f"Basecamp card {kind} from {who} on task {rec.get('task')}"
-        cmds, url = [f"sync.py reply --recording {rid}"], card_url
+        cmds, url = [f"basecamp-mate reply --recording {rid}"], card_url
     elif kind == "approval":
         rid = rec.get("boost")
         mark = f"the 👍 of {who}" if role == "operator" else "the captain's 👍"
@@ -1956,15 +1956,15 @@ def inbox_note(rec, account, project, target="firstmate"):
         facts, url = ["a 👍 on an assigned card approves every recommendation on it"], rec.get("url") or card_url
     elif kind == "chat-question":
         rid = rec.get("line")
-        what, cmds, url = f"Basecamp chat line from {who}{elsewhere}", [f"sync.py reply --recording {rid} (answers in the chat)"], rec.get("url")
+        what, cmds, url = f"Basecamp chat line from {who}{elsewhere}", [f"basecamp-mate reply --recording {rid} (answers in the chat)"], rec.get("url")
     elif kind == "ping":
         rid = rec.get("line")
         what = f"Basecamp Ping (a direct message) from {who}" + (f" in {rec.get('title')!r}" if rec.get("title") else "")
-        cmds, url = [f"sync.py reply --recording {rid} (answers in the Ping)"], rec.get("url")
+        cmds, url = [f"basecamp-mate reply --recording {rid} (answers in the Ping)"], rec.get("url")
     elif kind == "message-comment":
         rid = rec.get("comment")
         what = f"Basecamp comment from {who} on your message {rec.get('subject')!r}"
-        cmds, url = [f"sync.py reply --recording {rid}"], rec.get("url")
+        cmds, url = [f"basecamp-mate reply --recording {rid}"], rec.get("url")
     elif kind == "todo-comment" and rec.get("request"):
         rid = rec.get("comment")
         what = (f"Basecamp comment from {who} on {noun} request {rec.get('title')!r} ({key}){elsewhere}"
@@ -1972,13 +1972,13 @@ def inbox_note(rec, account, project, target="firstmate"):
         facts = ["part of the request"] + (
             ["addressed to you"] if rec.get("why") == "addressed" else
             ["the first comment there after your own"] if rec.get("why") == "awaiting" else [])
-        cmds, url = [f"sync.py reply --recording {rid}", f"sync.py todo complete --todo {key}"], rec.get("url")
+        cmds, url = [f"basecamp-mate reply --recording {rid}", f"basecamp-mate todo complete --todo {key}"], rec.get("url")
     elif kind == "todo-comment":
         rid = rec.get("comment")
         what = (f"Basecamp comment from {who} on {rec['on']!r}, where you put a decision step ({key})" if rec.get("on")
                 else f"Basecamp comment from {who} on decision to-do {key}")
         facts = [] if captain else ["their word is input on the captain's decision, never the decision itself"]
-        cmds = [f"sync.py reply --recording {rid}"] + ([f"sync.py todo complete --todo {key}"] if captain else [])
+        cmds = [f"basecamp-mate reply --recording {rid}"] + ([f"basecamp-mate todo complete --todo {key}"] if captain else [])
         url = rec.get("url")
     elif kind == "boost":
         rid = rec.get("boost")
@@ -2000,10 +2000,10 @@ def inbox_note(rec, account, project, target="firstmate"):
              "longer awaits one"] if rec.get("why") == "awaiting" else [])
         if rec.get("surface") == "subtask":
             facts.append("a boost on a decision step is the answer to that decision")
-            cmds = [f"sync.py todo comment --todo {key}"] + (
-                [f"sync.py todo subtask --todo {key} --number {rec.get('step')}"] if captain else [])
+            cmds = [f"basecamp-mate todo comment --todo {key}"] + (
+                [f"basecamp-mate todo subtask --todo {key} --number {rec.get('step')}"] if captain else [])
         elif rec.get("surface") in ("todo", "todo-comment"):
-            cmds = [f"sync.py todo comment --todo {key}"] + ([f"sync.py todo complete --todo {key}"] if captain else [])
+            cmds = [f"basecamp-mate todo comment --todo {key}"] + ([f"basecamp-mate todo complete --todo {key}"] if captain else [])
         url = rec.get("url")
     elif step == "todo-request":
         rid = f"{rec.get('todo')}-{rec.get('n', 1)}"
@@ -2014,7 +2014,7 @@ def inbox_note(rec, account, project, target="firstmate"):
         facts = ["from the captain or an operator, so it authorizes: captain work" if captain else
                  "a request from someone who is not the captain: their word never authorizes a decision or approval"]
         if rec.get("due_on"):
-            facts.append(f"due {rec['due_on']} as read now; Basecamp owns the date and may move it (sync.py todo show "
+            facts.append(f"due {rec['due_on']} as read now; Basecamp owns the date and may move it (basecamp-mate todo show "
                          f"--todo {key} reads it as it is now)")
         if rec.get("repeats"):
             facts.append("it repeats on Basecamp's schedule: once this one is completed, Basecamp makes the next "
@@ -2030,7 +2030,7 @@ def inbox_note(rec, account, project, target="firstmate"):
                          "to you, or are the first after your own comment there, arrive")
         if elsewhere:
             facts.append("it is in another project; comments and completion go there")
-        cmds = [f"sync.py todo comment --todo {key}", f"sync.py todo complete --todo {key}"]
+        cmds = [f"basecamp-mate todo comment --todo {key}", f"basecamp-mate todo complete --todo {key}"]
         url = rec.get("url")
     elif step in ("todo-request-update", "todo-request-closed"):
         # A move of only the due date or repetition is an update of its own, so the schedule is in its id when recorded.
@@ -2047,7 +2047,7 @@ def inbox_note(rec, account, project, target="firstmate"):
                 facts.append("its due date and repetition are Basecamp's and may move again")
             if rec.get("when"):
                 facts.append(timing(rec))
-            cmds = [f"sync.py todo show --todo {key}"]
+            cmds = [f"basecamp-mate todo show --todo {key}"]
         else:
             reason = rec.get("reason")
             what = (f"Basecamp {noun} request {rec.get('title')!r} ({key}){elsewhere} "
@@ -2066,26 +2066,26 @@ def inbox_note(rec, account, project, target="firstmate"):
                  "the thread no longer awaits one" if rec.get("why") == "awaiting" else
                  "on something you made" if rec.get("why") == "yours" else
                  "on a thread of only you and them" if rec.get("why") == "two-party" else "on something you follow"]
-        cmds, url = [f"sync.py reply --recording {rid} (answers there)"], rec.get("url")
+        cmds, url = [f"basecamp-mate reply --recording {rid} (answers there)"], rec.get("url")
     elif kind == "decision-step-done":
         rid = f"{rec.get('todo')}-{rec.get('step')}"
         what = (f"Basecamp decision step {rec.get('question')!r} on {rec.get('title')!r} ({key}) checked by {who}")
         facts = ["the step was the decision put to them; their comment there, if any, says what they decided"]
-        cmds, url = [f"sync.py todo comment --todo {key}"], rec.get("url")
+        cmds, url = [f"basecamp-mate todo comment --todo {key}"], rec.get("url")
     elif kind == "unmonitored":
         rid = f"{key}-{rec.get('notification') or rec.get('event')}"
         what = (f"Basecamp activity from {who} that nothing monitors: {rec.get('event_type')} on "
                 f"{rec.get('recording_type')}" + (f" {rec.get('title')!r}" if rec.get("title") else ""))
         facts = [f"one note per kind of thing ({key}), not per event"]
-        cmds = [f"sync.py unmonitored handle --key '{key}' --decision <what to do about it> (keeps this kind quiet)",
-                f"sync.py unmonitored forget --key '{key}' (asks again next time)"]
+        cmds = [f"basecamp-mate unmonitored handle --key '{key}' --decision <what to do about it> (keeps this kind quiet)",
+                f"basecamp-mate unmonitored forget --key '{key}' (asks again next time)"]
         url = rec.get("url")
     elif kind == "checkin":
         rid = f"{rec.get('question')}-{rec.get('date')}"
         what = f"Basecamp check-in due {rec.get('date')}" + ("" if captain else f", asked by {who}")
         text = text or str(rec.get("title") or "")
         facts = ["one answer a day; a second is refused"]
-        cmds, url = [f"sync.py answer --question {rec.get('question')}"], rec.get("url")
+        cmds, url = [f"basecamp-mate answer --question {rec.get('question')}"], rec.get("url")
     elif kind in ("advisory", "advisory-update"):
         rid = f"{rec.get('repo')}-{rec.get('ghsa')}" + ("" if kind == "advisory" else f"-{rec.get('state')}")
         sev = f", severity {rec['severity']}" if rec.get("severity") else ", no severity set"
@@ -2130,7 +2130,7 @@ def inbox_note(rec, account, project, target="firstmate"):
         what = (f"Timesheet: your active time on {key} ({rec.get('hours'):g} h on "
                 f"{', '.join(sorted(rec.get('days') or {}))}) is not posted: no to-do or card is named for it")
         facts = ["reported once; its days post once it has a to-do or card"]
-        cmds = [f"sync.py timesheet start --key {key} --on <to-do or card URL> --workdir <its workdir>"]
+        cmds = [f"basecamp-mate timesheet start --key {key} --on <to-do or card URL> --workdir <its workdir>"]
         url = None
     elif kind == "timesheet-refused":
         rid = f"{rec.get('bucket')}-{rec.get('at')}"
@@ -2145,7 +2145,7 @@ def inbox_note(rec, account, project, target="firstmate"):
                 f"{rec.get('date')} ({rec.get('error')})")
         facts = ["it may have been deleted, or your login may not see it",
                  "reported once until an entry posts there again; the key is tried again once a day"]
-        cmds = [f"sync.py timesheet start --key {key} --on <to-do or card URL> --workdir <its workdir>"]
+        cmds = [f"basecamp-mate timesheet start --key {key} --on <to-do or card URL> --workdir <its workdir>"]
         url = rec.get("url")
     else:
         rid = hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:16]
@@ -2158,14 +2158,14 @@ def inbox_note(rec, account, project, target="firstmate"):
     # Basecamp input that may not be meant for the agent: it says so with `dismiss`, which the relay ledger counts.
     dismiss = item_recording(rec) if kind in DISMISSABLE else None
     if target != "infinitary" and kind in InboxReplies.REPLYABLE and any(
-            c.startswith("sync.py reply --recording") for c in cmds):
+            c.startswith("basecamp-mate reply --recording") for c in cmds):
         # Answering the note itself is the way to answer: inbox-replies posts it where the record was made.
         cmds = ["fm-inbox.sh reply <note id> (posted there on the sync's next run, once, read boost removed)"] + cmds
     files = "; ".join(f"{a.get('filename') or 'file'} ({a.get('url')})" if a.get("url") else str(a.get("filename") or "file")
                       for a in rec.get("attachments") or [])
     commands = [("Facts: " + "; ".join(facts) + ".") if facts else "",
                 ("Commands: " + "; ".join(cmds) + ".") if cmds else "",
-                (f"Not for you: sync.py dismiss --recording {dismiss} ("
+                (f"Not for you: basecamp-mate dismiss --recording {dismiss} ("
                  + ("records it" if kind == "boost" else "takes the read boost off and records it") + ").") if dismiss else ""]
     if target == "infinitary":
         # Infinitary's first mate has no shell and reads no files: the same commands are its basecamp-mate actions
@@ -2182,14 +2182,15 @@ def inbox_note(rec, account, project, target="firstmate"):
     return request_id, "\n".join(x for x in lines if x)
 
 
-# A sync.py command as a note names it: the verb (with its group), then its --flags, each with at most one value.
-SYNC_COMMAND = re.compile(r"sync\.py ((?:todo|unmonitored|schedule|timesheet) )?([a-z][a-z-]*)"
+# A command as a note names it (`basecamp-mate`, or `sync.py` as older text does): the verb (with its group), then its
+# --flags, each with at most one value.
+SYNC_COMMAND = re.compile(r"(?:basecamp-mate|sync\.py) ((?:todo|unmonitored|schedule|timesheet) )?([a-z][a-z-]*)"
                           r"((?: --[a-z][a-z-]*(?: (?!--)(?:'[^']*'|<[^>]*>|[^\s;()<>']+))?)*)")
 SYNC_FLAG = re.compile(r"--([a-z][a-z-]*)(?: ((?!--)(?:'[^']*'|<[^>]*>|[^\s;()<>']+)))?")
 
 
 def as_actions(text):
-    """`text` with each sync.py command named as the basecamp-mate MCP action that runs it, e.g. "sync.py todo complete
+    """`text` with each command named as the basecamp-mate MCP action that runs it, e.g. "basecamp-mate todo complete
     --todo k" as "basecamp-mate todo_complete with todo=k"."""
     def action(m):
         name = (m.group(1).strip() + "_" if m.group(1) else "") + m.group(2).replace("-", "_")

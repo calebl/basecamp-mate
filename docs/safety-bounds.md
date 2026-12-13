@@ -5,10 +5,10 @@
   `unmonitored handle`) whose login signs in as anyone but the agent (`agent` in the
   config), or whose config has no `agent`, does nothing: it reads only `/my/profile.json`,
   writes no state and logs a FAILED line, once per cause and then at most hourly. The
-  login backup (`sync.py renew`) copies, and so restores, only a login confirmed to sign in
+  login backup (`basecamp-mate renew`) copies, and so restores, only a login confirmed to sign in
   as the agent. See [The agent check](running.md#the-agent-check).
 - Only the configured account, project, card tables, chats, check-ins, to-do set and
-  message board are touched, and the chats the agent watches with `sync.py watch`, and, with `pings` on, the Pings the acting login is in with
+  message board are touched, and the chats the agent watches with `basecamp-mate watch`, and, with `pings` on, the Pings the acting login is in with
   the owner; with `assigned_todos` on, the project's to-dos assigned to the acting login are
   read and acknowledged with a 👀 (with `"scope": "account"`, those in any project of the
   account, and the comments and boosts on them). Notifications and boosts are read for the
@@ -51,14 +51,14 @@
   (one line per outage, below) and, with `blocked` on, the short reply to a blocked sender
   where they addressed the agent (see [Blocked senders](people.md#blocked-senders)). Its other automatic post is a
   release announcement, and only on the Message Board (below). Otherwise the only thing that
-  posts is the explicit `sync.py reply` command below, run by the relaying agent to
+  posts is the explicit `basecamp-mate reply` command below, run by the relaying agent to
   answer a captain question where it was asked: a comment on the card, or a line in the chat.
   The one exception is the agent's own answer by the other way: with inbox delivery to a
   firstmate home, an answer firstmate records with `fm-inbox.sh reply <note id>` on a
   Basecamp note is posted by the run through that same `reply` (see "Inbox replies" below).
-  Two more explicit commands post, both opt-in: `sync.py ask` (a new chat line for the
-  owner) and `sync.py answer` (a check-in answer). The sync run never calls either, nor
-  the to-do commands or `sync.py post-message` (below).
+  Two more explicit commands post, both opt-in: `basecamp-mate ask` (a new chat line for the
+  owner) and `basecamp-mate answer` (a check-in answer). The sync run never calls either, nor
+  the to-do commands or `basecamp-mate post-message` (below).
 - Release announcements: for each GitHub repo in the optional `releases` config, each run
   lists recent releases (`gh release list`, then `gh release view --json` for the notes)
   and posts one Message Board message per new one as the acting user, with the subject
@@ -96,7 +96,7 @@
   the login lacks access) is recorded once as
   `dependabot-unreadable`. Alerts are never dismissed or changed. Code-scanning alerts and
   the global advisory database are not read.
-- Backup: with the optional `backup` config, once a day (and now with `sync.py backup`)
+- Backup: with the optional `backup` config, once a day (and now with `basecamp-mate backup`)
   the config, its JSON and JSONL state files and the home's `defaults.md` (never a lock, a `.tmp`, `sync.log`, a hand
   copy such as `config.json.bak-...`, or `backup.json`) are uploaded to that Docs & Files
   folder, which may be in another project. Only a file whose content changed since its last
@@ -117,7 +117,7 @@
   cursor, so older history is not relayed). A captain line that mentions the acting user
   or contains `?` is appended to `pending-comments.jsonl` as a `chat-question`, recorded
   once, and gets the acting user's 👀. Lines from anyone else, the acting user included,
-  are never captured. `sync.py reply --recording <line id>` answers it with a new line in
+  are never captured. `basecamp-mate reply --recording <line id>` answers it with a new line in
   that chat as the acting user and then removes the 👀, under the same `--again` and
   failure rules as a card reply. In that line, and in a reply in a Ping, each
   `@First.Last` (the person's whole name, its spaces as dots) or `@First` (a first name or
@@ -133,7 +133,7 @@
   rendered text unchanged. A chat configured as `{"chat": <id>, "every_line": true}`
   relays every line the owner posts there, not only mention or `?` lines; each goes
   through the same record, cursor and 👀 rules.
-- Chat watches: `sync.py watch --home <home> --config <config.json> --chat <chat URL>
+- Chat watches: `basecamp-mate watch --home <home> --config <config.json> --chat <chat URL>
   [--after-line <line id>] [--until YYYY-MM-DD]` watches one chat in any
   project of the account, so a plain answer there reaches the agent without an @mention.
   Use it after the agent asks a question in a chat outside the project. The watch is kept
@@ -152,7 +152,7 @@
   --recording <line id>` answers there. Who is heard is decided as in the project
   (`project_people` for that project), and a blocked sender's line gets the automatic reply
   only when it @mentions the agent or a notification marks it addressed. The watch ends
-  with `sync.py unwatch --chat <chat URL>`, or once its `--until` day (in the people's zone)
+  with `basecamp-mate unwatch --chat <chat URL>`, or once its `--until` day (in the people's zone)
   has passed: the next run then drops it and logs that. The lines recorded stay, so `reply`
   still answers them. Watching a chat again replaces its options, cursor and boost baseline; a chat in
   `chats` is refused, since the chat inbox reads it already, as is a Ping (a `circles`
@@ -171,7 +171,7 @@
   agent meanwhile; `watch` warns up front when such a home is live (see [One home
   per project and login](multiple-homes.md)). A home that never runs `watch` reads exactly as before.
 - Asking the owner: with `ask_chat` set,
-  `sync.py ask --home <home> --config <config.json> --body-file <file>` posts the file's
+  `basecamp-mate ask --home <home> --config <config.json> --body-file <file>` posts the file's
   Markdown (rendered like a reply) as a new line in that chat as the acting user,
   starting with an @mention of the owner (their person record's `attachable_sgid`, read
   from `/people/<id>.json`). Post one question or decision per line. With no profile, or a
@@ -184,12 +184,12 @@
   `start_date` has been reached (and any `end_date` not passed), and its `hour`:`minute`
   has passed in the configured `timezone` (the machine's local time when unset). One the
   acting user already answered today is not recorded. The run never answers;
-  `sync.py answer --home <home> --config <config.json> --question <id> --body-file <file>` (Markdown,
+  `basecamp-mate answer --home <home> --config <config.json> --question <id> --body-file <file>` (Markdown,
   rendered like a reply) does, through `basecamp checkins answer create <id> <content> --date <today>`, at most
   once per question per day (checked in `checkins.json` and in the question's answers),
   and under the same refusal rules as `ask`.
 - Decision to-dos: with `todos` set,
-  `sync.py todo create --home <home> --config <config.json> --key <key> --title <text> --body-file <file>`
+  `basecamp-mate todo create --home <home> --config <config.json> --key <key> --title <text> --body-file <file>`
   creates a to-do assigned to the owner, loose on the configured to-do set
   (`"todos": {"todoset": <id>}`, or the project's only one with `"todos": {}`), or in a
   to-do list (`--list <id>`, or `"todos": {"list": <id>}`), with an optional `--due`. The
@@ -198,24 +198,24 @@
   repeatable `--subtask "<question>"` (a lone subtask is refused), leaving the description
   only context: each becomes a native Basecamp subtask of the to-do (`basecamp subtasks
   create`, CLI 0.12.0+), assigned to the owner and kept in `todos.json` in order;
-  `sync.py todo subtask --todo <key or id> --number <n>` completes one (`basecamp subtasks
+  `basecamp-mate todo subtask --todo <key or id> --number <n>` completes one (`basecamp subtasks
   complete`) and completes the to-do once the last is done.
   The to-do is tracked in `todos.json` under the key; a key already tracked is refused, so
   a re-run never creates a duplicate. Each run reads the comments (and boosts) of every tracked to-do
   that is not completed and records each owner comment newer than that to-do's cursor as
   a `todo-comment`, once, with the same acknowledgement as a card comment (👀 when it
   contains `?`, 👍 otherwise); other people's comments, the acting user's included, only
-  move the cursor. `sync.py reply --recording <comment id>` answers one with a comment on
-  the to-do (Markdown) and removes the 👀; `sync.py todo comment --todo <key or id>
-  --body-file <file>` posts any other comment; `sync.py todo complete --todo <key or id>`
+  move the cursor. `basecamp-mate reply --recording <comment id>` answers one with a comment on
+  the to-do (Markdown) and removes the 👀; `basecamp-mate todo comment --todo <key or id>
+  --body-file <file>` posts any other comment; `basecamp-mate todo complete --todo <key or id>`
   completes it, after which its comments are no longer read. The owner's comment or boost
   on the to-do is the answer, and with notifications on it reaches the agent in about half
   a minute. The agent completes the to-do once it has acted on that answer, not when the
   answer arrives. A completion Basecamp does not show (see *No write fails silently*
   above) exits 1 with a clear message and a FAILED line; the command does not retry it,
-  so the agent fixes the cause and runs it again. `sync.py todo show --todo <key
+  so the agent fixes the cause and runs it again. `basecamp-mate todo show --todo <key
   or id>` prints it as Basecamp has it now (open, assigned to the acting login, due date,
-  repetition rule), reading only. `sync.py todo track --key
+  repetition rule), reading only. `basecamp-mate todo track --key
   <key> --todo <id> [--project <id>]` adopts a to-do made some other way, in any project:
   its existing comments are skipped and only later ones are recorded, and `todo complete`
   then completes it like one `todo create` made. On a to-do `decide` already tracks (its
@@ -225,14 +225,14 @@
   or completed; to-dos are never deleted, trashed or archived. All of these post nothing
   with no profile or a profile signed in as the owner, and `--dry-run` only logs.
 - Reports: with `message_board` set,
-  `sync.py post-message --home <home> --config <config.json> --subject <text> --body-file <file>`
+  `basecamp-mate post-message --home <home> --config <config.json> --subject <text> --body-file <file>`
   posts one message on that board (Markdown body, rendered by the CLI) as the acting user,
   under the same refusal rules as `reply`. Each run of the command posts a new message;
   messages are never edited or deleted. Each run reads the board's newest messages and,
   for each one the acting user posted in the last 14 days that has comments, records
   every owner comment newer than that message's cursor as a `message-comment`, once,
   acknowledged like a card comment (👀 with `?`, 👍 otherwise). A message has no cursor
-  until its first read, so feedback already on a recent post is relayed. `sync.py reply
+  until its first read, so feedback already on a recent post is relayed. `basecamp-mate reply
   --recording <comment id>` answers one with a comment on the message (Markdown) and
   removes the 👀.
 - Boosts are answers: a boost can carry short text, and the owner's boost on anything a
@@ -257,7 +257,7 @@
   plain: what it is and who wrote it, the text, the Basecamp link, the facts that matter
   (whether their word authorizes, a due date Basecamp owns, a repeat Basecamp makes, a
   closed request) and the commands that act on it, with, for a comment, line or boost, how
-  to dismiss it when it is not for the agent (`sync.py dismiss`). It never says how to handle it: that is
+  to dismiss it when it is not for the agent (`basecamp-mate dismiss`). It never says how to handle it: that is
   the home's `defaults.md` (see [The base prompt and the agent skill](setup.md#the-base-prompt-and-the-agent-skill)), which the note
   points to.
   The request id (the comment, line or boost id; question and date for a check-in) makes a
@@ -273,14 +273,14 @@
   id>` (`<fm_home>/state/inbox/.replies/<note id>`, and the note's `request_id`), in
   their sequence order after a cursor in `inbox-replies.json`; nothing of the mate app is
   read. A reply to a note inbox delivery made for one of this home's records is posted
-  with `reply` on that record's recording, exactly as `sync.py reply --recording` would
+  with `reply` on that record's recording, exactly as `basecamp-mate reply --recording` would
   post it (a line in the chat or Ping, or a comment on the card, to-do, message or thread)
   and its read boost taken off. Only the records whose note names `reply` are posted: a
   chat or Ping line, a mention, or a card, message, to-do or thread comment. A check-in,
   request, boost or any other kind is logged and skipped (its answer is `answer`, `todo
   comment` or another command), and so is a reply to any other note (the mate app's, a
   terminal note, another home's). A recording `reply` already answered is skipped, and a
-  reply posted this way is in `reply`'s state, so a later `sync.py reply` on it posts
+  reply posted this way is in `reply`'s state, so a later `basecamp-mate reply` on it posts
   nothing: either way posts once. The first run records where the replies end and posts
   none of them. A failed post is logged as `FAILED inbox reply to note <id>` once and
   retried every run until it posts, without holding up later replies; a dry run logs only.
@@ -302,7 +302,7 @@
   whose text contains `?` is recorded with `"kind": "question"` and gets 👀 ("looking into
   it"); other comments and approvals get 👍 ("got it"). The sync never removes a 👀. Once the relaying agent
   has the answer it runs
-  `sync.py reply --home <home> --config <config.json> --recording <question comment id> --body-file <file>`,
+  `basecamp-mate reply --home <home> --config <config.json> --recording <question comment id> --body-file <file>`,
   which posts the file's Markdown (rendered to Basecamp rich text: bold, italic, links,
   lists, quotes and code blocks, everything else HTML-escaped) as a comment on that card as the acting user, then removes the acting user's 👀 from the question; no
   👍 is added. The question id is recorded in the card's `replied` list in `map.json` and a

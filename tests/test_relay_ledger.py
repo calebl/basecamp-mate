@@ -57,7 +57,7 @@ class Relayed(Ledger):
     def test_the_note_says_how_to_dismiss(self):
         self.ask_in_chat()
         body = behaviors.inbox_note(self.pending()[0], "1", PROJECT)[1]
-        self.assertIn("Not for you: sync.py dismiss --recording 2 (takes the read boost off and records it).", body)
+        self.assertIn("Not for you: basecamp-mate dismiss --recording 2 (takes the read boost off and records it).", body)
         rec = {"kind": "todo-request", "key": "k", "todo": 5, "title": "x"}
         self.assertNotIn("dismiss", behaviors.inbox_note(rec, "1", PROJECT)[1])  # assigned work is the agent's
 
@@ -274,14 +274,14 @@ class Tokens(unittest.TestCase):
             {"event": "dismissed", "at": "2026-11-09T10:20:00Z", "recording": 13}])
         lines = [
             assistant("m0", "2026-11-09T09:00:00Z", 1000),  # before any note: in the session total only
-            shown("2026-11-09T10:01:00Z", "Commands: sync.py reply --recording 11.\nNot for you: sync.py dismiss --recording 11\n"
-                                          "Commands: sync.py reply --recording 12.\n"),
+            shown("2026-11-09T10:01:00Z", "Commands: basecamp-mate reply --recording 11.\nNot for you: basecamp-mate dismiss --recording 11\n"
+                                          "Commands: basecamp-mate reply --recording 12.\n"),
             assistant("m1", "2026-11-09T10:02:00Z", 200),  # shared by 11 and 12
             assistant("m1", "2026-11-09T10:02:00Z", 200),  # the same message on a second line: counted once
-            assistant("m2", "2026-11-09T10:03:00Z", 100, "python3 sync.py dismiss --home h --config c --recording 12"),
+            assistant("m2", "2026-11-09T10:03:00Z", 100, "basecamp-mate dismiss --home h --config c --recording 12"),
             assistant("m3", "2026-11-09T10:04:00Z", 300, "python3 sync.py reply --home h --config c --recording 11 --body-file f"),
             # 13 is shown but answered in no transcript: not attributed
-            shown("2026-11-09T10:05:00Z", "Commands: sync.py reply --recording 13 (answers in the Ping)."),
+            shown("2026-11-09T10:05:00Z", "Commands: basecamp-mate reply --recording 13 (answers in the Ping)."),
             assistant("m4", "2026-11-09T10:06:00Z", 50),
         ]
         with open(os.path.join(self.tx, "s1.jsonl"), "w") as f:
@@ -311,7 +311,7 @@ class Tokens(unittest.TestCase):
             {"event": "answered", "at": "2026-11-10T10:10:00Z", "key": "request-50", "via": "todo complete"}])
         with open(os.path.join(self.tx, "s2.jsonl"), "w") as f:
             f.write("\n".join([
-                shown("2026-11-10T10:01:00Z", "Commands: sync.py todo comment --todo request-50; sync.py todo complete "
+                shown("2026-11-10T10:01:00Z", "Commands: basecamp-mate todo comment --todo request-50; basecamp-mate todo complete "
                                               "--todo request-50."),
                 assistant("r1", "2026-11-10T10:02:00Z", 70),
                 assistant("r2", "2026-11-10T10:03:00Z", 30, "python3 sync.py todo complete --home h --config c --todo request-50"),
