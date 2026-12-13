@@ -62,6 +62,12 @@ where you put everything that needs them:
   approval as approving every recommendation on the card, and record that decision in the
   backlog.
 - A **comment on your report** (`message-comment`): see "Reports" below.
+- **Either way of answering reaches Basecamp**: wherever this says `reply`, answering the
+  record's inbox note with `fm-inbox.sh reply <note id>` works too. The sync posts that
+  answer there on its next run, as `reply` would, once, and takes the 👀 off. Write it to
+  the person who asked, since it is posted word for word, not as a short note to yourself.
+  If a record is answered both ways, only the first answer is posted. A check-in, a request
+  or a boost is still answered with its own command (`answer`, `todo comment`).
 - **Not for you**: when a comment, line, mention or boost reached you but is meant for
   someone else, or needs nothing from you, do not answer it and do not take the 👀 off by
   hand: run `python3 SYNC/sync.py dismiss C --recording <id> --reason "<a few words>"` (the

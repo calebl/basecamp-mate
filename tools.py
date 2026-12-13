@@ -592,6 +592,47 @@ class Tools:
         except ValueError:
             return None
 
+    def inbox_replies(self, fm_home, after=None, notes=()):
+        """The answers recorded with `fm-inbox.sh reply <note id>` in firstmate home `fm_home`'s inbox, by sequence.
+
+        Read-only, from the records fm-inbox.sh keeps (its header owns the contract): each reply is
+        state/inbox/.replies/<note id>, headers (id, at, seq) then "--" and the body, and its note is
+        state/inbox/<note id>.note or state/inbox/handled/<note id>.note, whose request_id header names the
+        request it was made for. Each is {"note", "seq", "at", "body", "request_id"} (request_id None when the note has
+        none or is gone). With `after` (a sequence), only the replies after it and those for note ids in `notes`. A
+        reply without a valid sequence, one that cannot be read, or one with an empty body is left out: fm-inbox.sh
+        reports those as malformed.
+        """
+        inbox = os.path.join(fm_home, "state", "inbox")
+        folder = os.path.join(inbox, ".replies")
+        try:
+            names = sorted(n for n in os.listdir(folder) if not n.startswith("."))
+        except FileNotFoundError:
+            return []
+        out = []
+        for name in names:
+            got = read_inbox_record(os.path.join(folder, name))
+            if got is None:
+                continue
+            meta, body = got
+            seq = meta.get("seq") or ""
+            if not (seq.isascii() and seq.isdigit()) or not body.strip():
+                continue
+            if after is not None and int(seq) <= after and name not in notes:
+                continue
+            note = next((n for n in (read_inbox_record(os.path.join(inbox, f"{name}.note")),
+                                     read_inbox_record(os.path.join(inbox, "handled", f"{name}.note"))) if n), None)
+            out.append({"note": name, "seq": int(seq), "at": meta.get("at"), "body": body,
+                        "request_id": (note[0].get("request_id") or None) if note else None})
+        return sorted(out, key=lambda r: r["seq"])
+
+    def replied_to(self, rid):
+        """True when `reply` has answered recording `rid`: it is in the "replied" list of the record that keeps it (a card
+        in map.json, a chat, Ping, tracked to-do, message or followed thread), as `reply` records it."""
+        groups = (self.load("map.json", {}), self.load("chats.json", {}), self.load("pings.json", {}).get("pings", {}),
+                  self.load("todos.json", {}), self.load("messages.json", {}).get("posts", {}), self.load("threads.json", {}))
+        return any(str(rid) in map(str, r.get("replied") or []) for g in groups for r in g.values() if isinstance(r, dict))
+
     def infinitary_note(self, axi, request_id, body):
         """Drop `body` as one event in Infinitary's inbox with its owner's own command, `infinitary-axi note`.
 
@@ -2337,8 +2378,9 @@ class Tools:
 
         A card comment is answered with a comment on that card, a chat or Ping line with
         a new line in that chat or Ping, and a to-do, message or followed thread's comment (or
-        mention) with a comment on that to-do, message or thread (as Markdown, rendered by the CLI). Run only by the relaying agent; the sync
-        itself never posts comments. A reply is recorded in the "replied" list and a
+        mention) with a comment on that to-do, message or thread (as Markdown, rendered by the CLI). Run by the relaying agent
+        (`sync.py reply`), or by the inbox-replies behavior with the agent's own `fm-inbox.sh reply` to the record's inbox
+        note; the sync posts no comment of its own. A reply is recorded in the "replied" list and a
         second one is refused unless `again`. A failed post removes nothing, so the
         👀 stays. With `boost` (text of at most BOOST_MAX characters) the answer is that
         boost on `rid` itself instead of a comment or line, recorded and followed the same
@@ -3533,6 +3575,23 @@ def keep_answer(rec, rid, answer):
     reply never removes it, or None for a comment or line answer (replacing the boost an earlier reply kept), so a
     retried reply knows every read boost left on `rid` is one to take off."""
     rec.setdefault("answers", {})[str(rid)] = answer
+
+
+def read_inbox_record(path):
+    """A firstmate inbox record (a note or a reply, as fm-inbox.sh writes it) as (headers dict, body): "key=value" header
+    lines, a "--" line, then the body without the one newline fm-inbox.sh ends it with. None when it is missing or
+    unreadable; undecodable bytes are replaced, as fm-inbox.sh receipts reads them."""
+    try:
+        with open(path, "rb") as f:
+            text = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    head, sep, body = text.partition("\n--\n")
+    if not sep:
+        head, sep, body = text.partition("\n--")
+        body = body[1:] if body.startswith("\n") else body
+    meta = dict(ln.split("=", 1) for ln in head.splitlines() if "=" in ln)
+    return meta, body[:-1] if body.endswith("\n") else body
 
 
 def item_recording(rec):

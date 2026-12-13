@@ -49,7 +49,9 @@ how the agent is told to behave, which you change by asking it.
   firstmate inbox notes; the optional session alert when notes wait with no session.
 - The 👀 and 👍 acknowledgement boosts.
 - The commands the agent uses to write: `reply`, `todo create|comment|complete`, `answer`,
-  `post-message`, `dismiss` and the rest, and the decision to-dos they track.
+  `post-message`, `dismiss` and the rest, and the decision to-dos they track. With inbox notes
+  on, an answer firstmate records on a Basecamp note with `fm-inbox.sh reply` is posted
+  where the question was asked too, once, as `reply` would post it.
 - Relaying chat lines, Pings, to-dos assigned to the agent and check-in questions as they
   come due, each only when its config key is on.
 - Release announcements, the backlog card mirror, timesheet posting and backups, each

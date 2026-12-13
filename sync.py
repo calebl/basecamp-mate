@@ -37,7 +37,8 @@ Deterministic, no model calls. Safety bounds, enforced here:
     with "timesheet" on, timesheet entries go only on the to-dos and cards the agent
     names with `sync.py timesheet start` (or tracks under the same key);
   - nothing is ever deleted, trashed or archived, except the acting user's own 👀
-    boost once a question is answered (`reply`) or found not to be for the agent (`dismiss`); the timer run posts no comment, and its only
+    boost once a question is answered (`reply`) or found not to be for the agent (`dismiss`); the timer run posts no comment of its
+    own (with "inbox" it posts the agent's `fm-inbox.sh reply` to a Basecamp note, once, through `reply`), and its only
     writes besides the card mirror are 👀/👍 acknowledgement boosts, marking the agent
     login's handled notifications read, a Message Board announcement per new GitHub
     release, and, with "session_alert", one chat line to the owner while the firstmate
