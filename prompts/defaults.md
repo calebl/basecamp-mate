@@ -63,7 +63,8 @@ where you put everything that needs them:
   backlog.
 - A **comment on your report** (`message-comment`): see "Reports" below.
 - **Either way of answering reaches Basecamp**: wherever this says `reply`, answering the
-  record's inbox note with `fm-inbox.sh reply <note id>` works too. The sync posts that
+  record's inbox note with `fm-inbox.sh reply <note id>` works too, and the note names it
+  first, with `sync.py reply --recording <id>` after it as the direct way. The sync posts that
   answer there on its next run, as `reply` would, once, and takes the 👀 off. Write it to
   the person who asked, since it is posted word for word, not as a short note to yourself.
   If a record is answered both ways, only the first answer is posted. A check-in, a request

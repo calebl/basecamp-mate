@@ -2157,6 +2157,10 @@ def inbox_note(rec, account, project, target="firstmate"):
     request_id = re.sub(r"[^A-Za-z0-9._:-]", "-", f"basecamp-{kind}-{rid}")[:128]
     # Basecamp input that may not be meant for the agent: it says so with `dismiss`, which the relay ledger counts.
     dismiss = item_recording(rec) if kind in DISMISSABLE else None
+    if target != "infinitary" and kind in InboxReplies.REPLYABLE and any(
+            c.startswith("sync.py reply --recording") for c in cmds):
+        # Answering the note itself is the way to answer: inbox-replies posts it where the record was made.
+        cmds = ["fm-inbox.sh reply <note id> (posted there on the sync's next run, once, read boost removed)"] + cmds
     files = "; ".join(f"{a.get('filename') or 'file'} ({a.get('url')})" if a.get("url") else str(a.get("filename") or "file")
                       for a in rec.get("attachments") or [])
     commands = [("Facts: " + "; ".join(facts) + ".") if facts else "",
