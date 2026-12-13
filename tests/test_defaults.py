@@ -59,7 +59,10 @@ class Notes(unittest.TestCase):
 
     def test_the_commands_and_facts_that_matter_stay(self):
         notes = [behaviors.inbox_note(rec, "1", "2")[1] for rec in self.RECORDS]
-        self.assertIn("Commands: sync.py reply --recording 2 (answers in the chat).", notes[0])
+        self.assertIn("Commands: fm-inbox.sh reply <note id> (posted there on the sync's next run, once, read boost "
+                      "removed); sync.py reply --recording 2 (answers in the chat).", notes[0])
+        self.assertIn("Commands: sync.py answer --question", notes[7])  # a check-in is not answered by a note reply
+        self.assertNotIn("fm-inbox.sh reply", notes[7])
         self.assertIn("due 2026-11-01 as read now; Basecamp owns the date", notes[2])
         self.assertIn("no longer tracked; there is nothing to complete", notes[3])
         self.assertIn("sync.py unmonitored handle --key 'comment.created/Document'", notes[4])
