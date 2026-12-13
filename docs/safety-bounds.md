@@ -285,17 +285,29 @@
   none of them. A failed post is logged as `FAILED inbox reply to note <id>` once and
   retried every run until it posts, without holding up later replies; a dry run logs only.
 - Infinitary card mirror: with `infinitary_cards` set (and the Infinitary target), each run
-  reads Infinitary's open cards with `infinitary-axi card list`, and each new card once with
-  `card show --full`; it never runs `card act`, `card reply` or `card close`, so nothing is
-  pressed, answered or closed in Infinitary. Only the card types the config names are
-  mirrored; a secrets card or one whose buttons are a sign-in never is. Its only Basecamp
-  writes are a to-do per mirrored card, assigned to the captain, where `todos` (or its own
-  `list` and `project`) says; and, once the card closes in Infinitary, one comment on that
-  to-do and its completion, both by the to-do id stored in `todos.json`. A card counts as
+  reads Infinitary's open cards with `infinitary-axi card list`, and each new or mirrored card
+  with `card show --full`. Only the card types the config names are mirrored; a secrets card
+  or one whose buttons are a sign-in never is. Its one change in Infinitary is
+  `card act <card> <button> --version <version>`, run only from the timer (no MCP action or
+  agent command reaches it), at most once per card version, and only for a step on the
+  mirror's to-do that the captain (or, with `"deciders": "operators"`, an operator)
+  checked after that version's steps were made, by Basecamp's own event times. The press is
+  recorded before it is made, so a run that stops in between never presses again. It never
+  runs `card reply` or `card close`. "Always allow" is offered only with `"always_allow":
+  true`, and a card with questions gets no steps. Its Basecamp writes are a to-do per
+  mirrored card, assigned to the captain, where `todos` (or its own `list` and `project`)
+  says, with a step per offered button, assigned to the captain; a comment saying how a press
+  went; unchecking a step that may not press (anyone else's check, the agent's own, one
+  timed before its version, a later one than the winning check, or a press that was refused,
+  failed or may not have gone through) with a comment; when the card changes, the to-do's
+  title and description, one comment, its old steps deleted and new ones made; and, once the
+  card closes in Infinitary, one comment on that to-do and its completion. Every write uses
+  the to-do and step ids stored in `todos.json`, never a text match. A card counts as
   closed only when a whole card list leaves it out and `card show` answers "No card". Every
-  5 minutes each open mirror's to-do is read back by its id; completed, trashed, archived or
-  not_found closes that mirror alone and writes nothing. While Infinitary's cards can't be
-  read, nothing is written to Basecamp. A dry run reads Infinitary and logs only.
+  5 minutes each open mirror's to-do is read back by its id, and again before a press;
+  completed, trashed, archived or not_found closes that mirror alone and presses nothing.
+  While Infinitary's cards can't be read, nothing is written to Basecamp or pressed. A dry
+  run reads Infinitary and Basecamp and logs only.
 - Session alert: inbox notes wake only a running firstmate session, so after a reboot
   (or a crash) nothing handles them. With `session_alert` set (and `inbox` on), each minute
   the run reads the inbox delivery's firstmate home, read-only: line 1 of

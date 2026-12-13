@@ -1,10 +1,11 @@
 """Tests for the Infinitary card mirror (behaviors.InfinitaryCards): Infinitary's own decision cards as to-dos assigned to
 the captain, which cards are left out, closing by stored id, a not_found about one mirror only, Infinitary not answering,
 a card list cut short, a dry run, its config and `init --infinitary-cards`, doctor's line, and the agent's to-do commands
-and readers leaving the mirrors alone.
+and readers leaving the mirrors alone; and pressing: the buttons as steps, who may press, the press recorded before it
+is made and made at most once per version, checks judged by Basecamp's own times, refusals, and redraws.
 
-infinitary-axi and the basecamp CLI are stubbed; the stub answers only `card list` and `card show` and fails the test on
-any other card command (act, reply, close), so nothing here can press, answer or close a card.
+infinitary-axi and the basecamp CLI are stubbed: the stub answers `card list` and `card show`, records each `card act`
+without running anything, and fails the test on `card reply` or `card close`. Nothing reaches a real Infinitary.
 """
 import json, os, shutil, sys, tempfile, unittest
 from types import SimpleNamespace
@@ -14,6 +15,8 @@ from test_sync import ACTING, CAPTAIN  # noqa: E402
 from test_tools import ToolBase, comment  # noqa: E402
 from test_notifications import NotifStub, PROJECT, my_boost, note  # noqa: E402
 from test_infinitary import AXI, CLOSED, OFF, AxiStub, load  # noqa: E402
+from test_assigned_todos import PARTNER, STRANGER  # noqa: E402
+from test_decision_steps import OP  # noqa: E402
 import behaviors, doctor, init_home, test_infinitary, test_init  # noqa: E402
 
 FM = {"id": "card-fm-4-31462e", "kind": "decision", "from": "your first mate",
@@ -42,7 +45,9 @@ def fm(n, **kw):
 
 
 class CardStub(AxiStub, NotifStub):
-    """AxiStub's `note`, NotifStub's Basecamp, and infinitary-axi's two card reads, `card list` and `card show`."""
+    """AxiStub's `note`, NotifStub's Basecamp, infinitary-axi's two card reads (`card list`, `card show`) and its press
+    (`card act`), recorded and never run anywhere; `card reply` and `card close` fail the test. Basecamp also answers
+    the steps' verbs (create with its created_at, uncomplete, delete), `todos update` and each step's events."""
 
     def __init__(self):
         super().__init__()
@@ -53,8 +58,26 @@ class CardStub(AxiStub, NotifStub):
         self.list_answer = None  # what `card list` prints instead of its list, when set
         self.card_calls = []
         self.gone_todos = set()  # to-do ids Basecamp answers not_found for
+        self.acts = []  # each `card act`: [card, button, "--version", version, "--json"]
+        self.act_answer = None  # None: pressed (exit 0); a string: what a refusal prints (exit 1); an exception: raised
+        self.step_at = "2026-12-13T10:00:00Z"  # Basecamp's created_at for each step `subtasks create` makes
+        self.events = {}  # step id -> its events, as /recordings/<id>/events.json lists them
 
     def __call__(self, cmd, **kw):
+        if cmd[0] == AXI and cmd[1] == "card" and cmd[2] == "act":
+            self.acts.append(cmd[3:])
+            if isinstance(self.act_answer, BaseException):
+                raise self.act_answer
+            if self.act_answer is not None:
+                return SimpleNamespace(stdout=self.act_answer, stderr="", returncode=1)
+            return SimpleNamespace(stdout=json.dumps({"pressed": cmd[4]}), stderr="", returncode=0)
+        if cmd[0] == "basecamp":
+            args = cmd[3:-3]
+            core = args[2:] if args[:1] == ["-P"] else args
+            answer = None if any(f in " ".join(core) for f in self.fail) else self.steps(core)
+            if answer is not None:
+                self.calls.append(core)
+                return SimpleNamespace(stdout=json.dumps(answer), stderr="", returncode=0 if answer["ok"] else 1)
         if cmd[0] == AXI and cmd[1] == "card":
             assert cmd[2] in ("list", "show"), f"a card command that changes a card was run: {cmd}"
             self.card_calls.append(cmd[2:])
@@ -84,6 +107,34 @@ class CardStub(AxiStub, NotifStub):
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "Not found", "code": "not_found"}),
                                        stderr="", returncode=1)
         return super().__call__(cmd, **kw)
+
+    def steps(self, core):
+        """Basecamp's answer to a step verb, `todos update` or a step's events; None for any other call."""
+        if core[:2] == ["subtasks", "create"]:
+            self.next_id += 1
+            self.subtask_lists.setdefault(core[2], []).append({"id": self.next_id, "title": core[3]})
+            return {"ok": True, "data": {"id": self.next_id, "title": core[3], "completed": False,
+                                         "created_at": self.step_at}}
+        if core[:2] == ["subtasks", "uncomplete"]:
+            self.subtasks_done.discard(core[2])
+            return {"ok": True, "data": None}
+        if core[:2] == ["subtasks", "delete"]:
+            for subs in self.subtask_lists.values():
+                subs[:] = [q for q in subs if str(q["id"]) != core[2]]
+            return {"ok": True, "data": None}
+        if core[:2] == ["subtasks", "list"] and core[2] in self.gone_todos:
+            return {"ok": False, "error": "Not found", "code": "not_found"}
+        if core[:2] == ["todos", "update"]:
+            return {"ok": True, "data": {"id": int(core[2])}}
+        if core[:2] == ["api", "get"] and core[2].endswith("/events.json"):
+            return {"ok": True, "data": self.events.get(int(core[2].split("/")[4]), [])}
+        return None
+
+    def check(self, sid, who=CAPTAIN, at="2026-12-13T10:05:00Z", name=None):
+        """Someone checks step `sid` at `at` (Basecamp's time for it)."""
+        self.subtasks_done.add(str(sid))
+        self.events.setdefault(sid, []).append({"action": "completed", "created_at": at,
+                                                "creator": {"id": who, "name": name or f"person-{who}"}})
 
 
 class Base(ToolBase):
@@ -122,14 +173,21 @@ class Mirror(Base):
         [desc] = [a for a in call if a.startswith("--description=")]
         self.assertIn("Which home keeps the backlog?", desc)
         self.assertIn("From your first mate, as a card in Infinitary (13 replies in its thread).", desc)
-        self.assertIn("- Not now\n- I'll answer in the message box (recommended)", desc)
-        self.assertIn("Answer it in Infinitary: basecamp-mate presses nothing from Basecamp", desc)
+        self.assertIn("To answer, check one of its steps: basecamp-mate presses that button in Infinitary", desc)
+        self.assertIn("Only the captain's check counts", desc)
         rec = self.todos()[KEY]
-        self.assertEqual({k: rec[k] for k in ("type", "card", "card_kind", "version", "title")},
+        self.assertEqual({k: rec[k] for k in ("type", "card", "card_kind", "version", "title", "drawn")},
                          {"type": "infinitary-card", "card": FM["id"], "card_kind": "fm", "version": "fdc8/7218",
-                          "title": call[2]})
-        self.assertEqual(self.shows(), [FM["id"]])  # shown once, to mirror it; never again while it is open
-        self.assertEqual([c[0] for c in self.stub.card_calls], ["list", "show", "list"])
+                          "title": call[2], "drawn": "fdc8/7218"})
+        # Its one step: "Not now". The first mate's "I'll answer in the message box" is answered in words, never a step.
+        [step] = self.stub.made("subtasks create")
+        self.assertEqual(step, ["subtasks", "create", str(rec["todo"]), "Not now", "--assignees", str(CAPTAIN)])
+        self.assertEqual([(s["action"], s["label"], s["version"]) for s in rec["steps"]], [("not-now", "Not now", "fdc8/7218")])
+        self.assertEqual(rec["version_since"], self.stub.step_at)
+        # Shown to mirror it, then once each run to see whether it changed.
+        self.assertEqual([c[0] for c in self.stub.card_calls], ["list", "show", "list", "show"])
+        self.assertEqual(self.stub.made("todos update") + self.stub.made("comments create"), [])
+        self.assertEqual(self.stub.acts, [])
 
     def test_secrets_and_other_types_are_never_mirrored_and_each_is_logged_once(self):
         self.poll()
@@ -292,6 +350,293 @@ class Close(Base):
         self.assertIn(f"dry infinitary cards: {KEY}: comment on and complete todo {self.tid}", self.log())
 
 
+class Crash(BaseException):
+    """A run stopped part way (killed), raised past every handler."""
+
+
+# A first mate card with two buttons offered as steps, besides "I'll answer in the message box", which never is.
+PICK = dict(FM, id="card-fm-9-pick", title="Merge the importer fix?", version="v1/a",
+            actions=[{"id": "merge", "label": "Merge it", "recommended": True},
+                     {"id": "wait", "label": "Wait", "recommended": False},
+                     {"id": "answer", "label": "I'll answer in the message box", "recommended": False}])
+PICK_KEY = "infinitary-card-" + PICK["id"]
+ACT = lambda action, version="v1/a": [PICK["id"], action, "--version", version, "--json"]  # noqa: E731
+
+
+class Press(Base):
+    def setUp(self):
+        super().setUp()
+        self.stub.cards = {PICK["id"]: PICK}
+        self.cfg(operators=[OP], people=[PARTNER])
+        self.poll()
+        self.tid = self.rec()["todo"]
+
+    def rec(self):
+        return self.todos()[PICK_KEY]
+
+    def step(self, action):
+        return next(s["id"] for s in self.rec()["steps"] if s["action"] == action)
+
+    def comments(self):
+        return [c["content"] for c in self.stub.comments.get(str(self.tid), [])]
+
+    def unchecked(self):
+        return [c[2] for c in self.stub.made("subtasks uncomplete")]
+
+    def test_the_buttons_are_steps_assigned_to_the_captain(self):
+        self.assertEqual([c[3:] for c in self.stub.made("subtasks create")],
+                         [["Merge it (recommended)", "--assignees", str(CAPTAIN)], ["Wait", "--assignees", str(CAPTAIN)]])
+        self.assertEqual(self.stub.acts, [])
+
+    def test_a_captains_check_presses_the_stored_versions_button_once(self):
+        self.stub.check(self.step("merge"), name="Cap")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        p = self.rec()["press"]
+        self.assertEqual({k: p[k] for k in ("state", "version", "action", "step", "by", "role", "checked_at", "told")},
+                         {"state": "pressed", "version": "v1/a", "action": "merge", "step": self.step("merge"),
+                          "by": CAPTAIN, "role": "captain", "checked_at": "2026-12-13T10:05:00Z", "told": True})
+        self.assertEqual(self.comments(), ["Pressed “Merge it (recommended)” in Infinitary, as Cap checked it."])
+        self.assertIn(f"pressed merge (Merge it (recommended)) on card {PICK['id']} version v1/a for Cap (captain)",
+                      self.log())
+        # A repeated run never presses again: the version was pressed. The step stays checked.
+        self.stub.check(self.step("wait"))
+        self.poll()
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        self.assertEqual(len(self.comments()), 1)
+        self.assertEqual(self.unchecked(), [])
+        # The card closes in Infinitary: its to-do is completed by id, saying who answered it.
+        del self.stub.cards[PICK["id"]]
+        self.poll()
+        self.assertEqual(self.stub.made("todos complete"), [["todos", "complete", str(self.tid)]])
+        self.assertEqual(self.comments()[-1], "This card closed in Infinitary after basecamp-mate pressed “Merge it "
+                                              "(recommended)” for Cap, so basecamp-mate completed this to-do.")
+
+    def test_a_participants_or_strangers_check_presses_nothing_and_is_undone(self):
+        for n, who in enumerate((PARTNER, STRANGER)):
+            self.stub.check(self.step("wait"), who=who, at=f"2026-12-13T10:0{5 + n}:00Z")
+            self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual(self.unchecked(), [str(self.step("wait"))] * 2)
+        self.assertEqual(self.comments(), [f"Only the captain can answer this card from Basecamp, so person-{who}'s check "
+                                           "of “Wait” was undone and nothing was pressed in Infinitary."
+                                           for who in (PARTNER, STRANGER)])
+        self.assertNotIn("press", self.rec())
+        self.stub.check(self.step("wait"), at="2026-12-13T10:09:00Z")  # the captain's check still presses
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("wait")])
+
+    def test_an_operator_presses_only_when_deciders_says_so_and_the_agents_own_check_never(self):
+        self.stub.check(self.step("merge"), who=ACTING)
+        self.poll()
+        self.assertEqual((self.stub.acts, self.comments()), ([], []))
+        self.assertEqual(self.unchecked(), [str(self.step("merge"))])
+        self.assertIn("was checked by the agent's own login: not an answer", self.log())
+        self.stub.check(self.step("merge"), who=OP, at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertIn("Only the captain can answer this card", self.comments()[-1])
+        self.cfg(infinitary_cards={"deciders": "operators"})
+        self.stub.check(self.step("merge"), who=OP, at="2026-12-13T10:07:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        self.assertEqual(self.rec()["press"]["role"], "operator")
+
+    def test_the_earliest_authorized_check_wins_and_the_rest_are_undone(self):
+        self.stub.check(self.step("wait"), at="2026-12-13T10:07:00Z", name="Cap")
+        self.stub.check(self.step("merge"), at="2026-12-13T10:06:00Z", name="Cap")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        self.assertEqual(self.unchecked(), [str(self.step("wait"))])
+        self.assertEqual(self.comments()[-1], "Cap checked “Merge it (recommended)” first, so that is the answer pressed; "
+                                              "Cap's check of “Wait” was undone.")
+
+    def test_a_check_timed_before_the_versions_steps_presses_nothing_whatever_the_readers_clock(self):
+        # Basecamp's own times decide: a check stamped before the steps were made is undone, though the reader runs
+        # later; one stamped far past the reader's own clock still counts.
+        self.stub.check(self.step("merge"), at="2026-12-13T09:59:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual(self.unchecked(), [str(self.step("merge"))])
+        self.assertIn("before this version of the card's steps were made", self.comments()[-1])
+        self.stub.check(self.step("merge"), at="2099-01-01T00:00:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+
+    def test_a_run_that_stops_between_recording_the_press_and_its_answer_never_presses_again(self):
+        self.stub.check(self.step("merge"))
+        self.stub.act_answer = Crash()
+        with self.assertRaises(Crash):
+            self.poll()
+        self.assertEqual(self.rec()["press"]["state"], "pressing")  # recorded before the press was made
+        self.stub.act_answer = None
+        self.poll()
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])  # the one attempt only
+        self.assertEqual(self.rec()["press"]["state"], "unknown")
+        self.assertEqual(self.unchecked(), [str(self.step("merge"))])
+        self.assertEqual(self.comments(), ["The press of “Merge it (recommended)” may not have gone through, so the step "
+                                           "was unchecked. Check the card in Infinitary."])
+        self.assertEqual(self.log().count("FAILED infinitary cards: " + PICK_KEY + ": a run stopped after recording"), 1)
+        self.stub.check(self.step("wait"))  # this version had its one press
+        self.poll()
+        self.assertEqual(len(self.stub.acts), 1)
+
+    def test_a_refused_press_is_a_comment_and_an_unchecked_step(self):
+        self.stub.act_answer = "error: The card changed since version v1/a\ncode: REFUSED\n"
+        self.stub.check(self.step("merge"))
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        p = self.rec()["press"]
+        self.assertEqual((p["state"], p["told"]), ("refused", True))
+        self.assertIn("The card changed since version", p["error"])
+        self.assertEqual(self.unchecked(), [str(self.step("merge"))])
+        self.assertTrue(self.comments()[-1].startswith("Infinitary refused the press of “Merge it (recommended)”"))
+        self.assertNotIn("FAILED", self.log())
+        self.stub.act_answer = None
+        self.stub.check(self.step("wait"))
+        self.poll()
+        self.assertEqual(len(self.stub.acts), 1)  # pressing again is left to the card's next version
+
+    def test_a_failed_press_is_logged_and_told(self):
+        self.stub.act_answer = "error: Infinitary is not open\ncode: NO_CHANNEL\n"
+        self.stub.check(self.step("merge"))
+        self.poll()
+        self.assertEqual(self.rec()["press"]["state"], "failed")
+        self.assertIn(f"FAILED infinitary cards: {PICK_KEY}: the press of merge on card {PICK['id']} was failed", self.log())
+        self.assertTrue(self.comments()[-1].startswith("basecamp-mate could not press “Merge it (recommended)”"))
+
+    def test_a_redrawn_card_is_never_pressed_with_its_old_version_and_its_steps_are_replaced(self):
+        old = {s["action"]: s["id"] for s in self.rec()["steps"]}
+        self.stub.check(old["wait"])  # checked, but the card changes before the next run reads it
+        self.stub.cards[PICK["id"]] = dict(PICK, version="v2/b", body="Rebased on main.",
+                                           actions=PICK["actions"][:1] + [{"id": "rebase", "label": "Rebase first"}])
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual(sorted(c[2:] for c in self.stub.made("subtasks delete")),
+                         sorted([str(i), "--force"] for i in old.values()))
+        [update] = self.stub.made("todos update")
+        self.assertEqual(update[2:5], [str(self.tid), "--title", "Infinitary: Merge the importer fix?"])
+        self.assertIn("Rebased on main.", update[5])
+        self.assertEqual(self.comments(), ["This card changed in Infinitary. Its text changed (the description shows it "
+                                           "now). Its buttons are now: Merge it (recommended); Rebase first. Its steps "
+                                           "were replaced with new ones for its buttons now; a check of an old step is "
+                                           "not pressed."])
+        rec = self.rec()
+        self.assertEqual((rec["version"], rec["drawn"]), ("v2/b", "v2/b"))
+        self.assertEqual([(s["action"], s["version"]) for s in rec["steps"]], [("merge", "v2/b"), ("rebase", "v2/b")])
+        self.assertFalse(set(old.values()) & {s["id"] for s in rec["steps"]})
+        self.poll()
+        self.assertEqual((self.stub.acts, len(self.comments())), ([], 1))  # the old check stays unanswered
+        self.stub.check(self.step("rebase"))
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("rebase", "v2/b")])
+
+    def test_the_captain_completing_the_todo_presses_nothing(self):
+        self.stub.todo_records[str(self.tid)]["completed"] = True
+        self.stub.check(self.step("merge"))
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual(self.rec()["closed"]["why"], "todo completed")
+
+    def test_a_not_found_reading_the_steps_closes_that_mirror_alone(self):
+        self.stub.cards[FM["id"]] = FM
+        self.poll()
+        self.stub.gone_todos.add(str(self.tid))
+        self.poll()
+        self.assertEqual(self.rec()["closed"]["why"], "todo not_found")
+        self.assertNotIn("closed", self.todos()[KEY])
+        self.assertNotIn("FAILED", self.log())
+
+    def test_a_dry_run_presses_and_writes_nothing(self):
+        self.stub.check(self.step("merge"))
+        self.stub.check(self.step("wait"), who=PARTNER)
+        self.poll(dry=True)
+        self.assertEqual((self.stub.acts, self.unchecked(), self.comments()), ([], [], []))
+        self.assertNotIn("press", self.rec())
+        self.assertIn(f"dry infinitary cards: {PICK_KEY}: press merge on card {PICK['id']} (version v1/a)", self.log())
+
+    def test_a_check_notification_on_a_step_is_handled_not_unmonitored(self):
+        sid = self.step("merge")
+        self.stub.readings = {"unreads": [note(31, "Completion", thread=sid)], "reads": []}
+        self.poll()
+        self.assertEqual([r for r in self.pending() if r.get("kind") == "unmonitored"], [])
+        self.assertIn(f"Completion on todo {sid}, which mirrors an Infinitary card: not relayed", self.log())
+
+
+# An integration card shaped like the secrets card's buttons, with "Always allow" among them.
+INTEGRATION = dict(SECRETS, id="card-integration-7-ab", title="Let basecamp-mate's MCP action read Basecamp?",
+                   body="basecamp-mate's MCP action access asks to read Basecamp.")
+
+
+class Buttons(Base):
+    def test_a_card_with_questions_gets_no_steps(self):
+        asks = fm(8, questions=[{"name": "home", "label": "Which home?"}])
+        self.stub.cards = {asks["id"]: asks}
+        self.poll()
+        self.poll()
+        self.assertEqual(self.stub.made("subtasks create"), [])
+        [call] = self.stub.made("todos create")
+        self.assertIn("It asks questions, so answer it in Infinitary", [a for a in call if a.startswith("--description=")][0])
+        self.assertEqual(self.todos()["infinitary-card-" + asks["id"]].get("steps"), None)
+
+    def test_always_allow_is_offered_only_when_configured(self):
+        self.stub.cards = {INTEGRATION["id"]: INTEGRATION}
+        self.cfg(infinitary_cards={"types": ["integration"]})
+        self.poll()
+        self.assertEqual([c[3] for c in self.stub.made("subtasks create")],
+                         ["Only this time (recommended)", "Not now", "Allow for this task"])
+        again = dict(INTEGRATION, id="card-integration-8-cd")
+        self.stub.cards = {again["id"]: again}
+        self.cfg(infinitary_cards={"types": ["integration"], "always_allow": True})
+        self.poll()
+        self.assertEqual([c[3] for c in self.stub.made("subtasks create")][3:],
+                         ["Only this time (recommended)", "Not now", "Always allow", "Allow for this task"])
+
+    def test_a_mirror_made_before_pressing_is_redrawn_with_steps(self):
+        self.poll()
+        with open(os.path.join(self.cfgdir, "todos.json")) as f:
+            todos = json.load(f)
+        rec = todos[KEY]
+        for k in ("described", "drawn", "version_since", "steps", "seen"):
+            rec.pop(k, None)
+        with open(os.path.join(self.cfgdir, "todos.json"), "w") as f:
+            json.dump(todos, f)
+        self.stub.calls.clear()
+        self.poll()
+        self.assertEqual(len(self.stub.made("todos update")), 1)
+        self.assertIn("To answer, check one of its steps", self.stub.made("todos update")[0][5])
+        self.assertEqual([c[3] for c in self.stub.made("subtasks create")], ["Not now"])
+        self.assertEqual(self.stub.made("comments create"), [])  # the same version: nothing changed to say
+        self.assertEqual(self.todos()[KEY]["drawn"], FM["version"])
+
+    def test_a_failed_step_is_made_next_run_and_logged_once(self):
+        self.stub.fail.add("subtasks create")
+        self.poll()
+        self.poll()
+        self.assertEqual(self.log().count(f"FAILED infinitary cards: {KEY}:"), 1)
+        self.assertNotIn("drawn", self.todos()[KEY])
+        self.stub.fail.clear()
+        self.poll()
+        self.assertEqual(self.todos()[KEY]["drawn"], FM["version"])
+        self.assertIn(f"infinitary cards: {KEY}: working again", self.log())
+
+
+class OnlyTheTimerPresses(unittest.TestCase):
+    def test_no_mcp_action_reaches_card_act(self):
+        import mcp_server
+        commands = {"reply", "dismiss", "todo", "decide", "answer", "ask", "post-message", "watch", "unwatch", "schedule",
+                    "unmonitored", "access"}
+        for name, a in mcp_server.ACTIONS.items():
+            self.assertIn(a["words"][0], commands, name)  # a command of its own, never the timer's run
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sources = {n: open(os.path.join(here, n)).read() for n in os.listdir(here) if n.endswith(".py")}
+        self.assertEqual(sorted(n for n, s in sources.items() if '"act"' in s), ["tools.py"])
+        self.assertEqual(sorted(n for n, s in sources.items() if "infinitary_act(" in s), ["behaviors.py", "tools.py"])
+        self.assertNotIn("infinitary", sources["mcp_server.py"].split("ACTIONS = {", 1)[1].split("\n}\n", 1)[0].lower())
+
+
 class Down(Base):
     def test_infinitary_closed_off_or_missing_changes_nothing_and_is_logged_once(self):
         self.poll()
@@ -382,10 +727,13 @@ class Config(ToolBase):
         self.assertFalse(self.sync().behaviors["infinitary-cards"].on)
         self.cfg(infinitary_cards={})
         b = self.sync().behaviors["infinitary-cards"]
-        self.assertEqual((b.on, b.types, b.axi, b.runs), (True, ("fm",), AXI, "each run"))
-        self.cfg(infinitary_cards={"types": ["fm", "integration"], "list": "9", "project": 555})
+        self.assertEqual((b.on, b.types, b.axi, b.runs, b.deciders, b.always_allow),
+                         (True, ("fm",), AXI, "each run", "captain", False))
+        self.cfg(infinitary_cards={"types": ["fm", "integration"], "list": "9", "project": 555, "deciders": "operators",
+                                   "always_allow": True})
         b = self.sync().behaviors["infinitary-cards"]
-        self.assertEqual((b.types, b.list, b.project), (("fm", "integration"), "9", 555))
+        self.assertEqual((b.types, b.list, b.project, b.deciders, b.always_allow),
+                         (("fm", "integration"), "9", 555, "operators", True))
 
     def test_refused_without_the_infinitary_target_or_a_place_for_its_todos(self):
         self.refuses('needs "inbox": {"target": "infinitary"}', infinitary_cards={})  # no inbox at all
@@ -396,7 +744,9 @@ class Config(ToolBase):
     def test_malformed_configs_are_refused(self):
         self.cfg(cards=False, inbox={"target": "infinitary", "axi": AXI})
         self.refuses('must be {} or', infinitary_cards=True)
-        self.refuses('must be {} or', infinitary_cards={"deciders": "captain"})
+        self.refuses('must be {} or', infinitary_cards={"press": True})
+        self.refuses('"deciders" must be "captain"', infinitary_cards={"deciders": "anyone"})
+        self.refuses('"always_allow" must be true or false', infinitary_cards={"always_allow": "yes"})
         self.refuses("secrets cards are never mirrored", infinitary_cards={"types": ["fm", "secrets"]})
         self.refuses("cost is not a card type it mirrors", infinitary_cards={"types": ["cost"]})
         self.refuses('"types" must be a list', infinitary_cards={"types": []})
@@ -462,7 +812,13 @@ class Doctor(unittest.TestCase):
             json.dump(dict(cfg, todos={}, infinitary_cards={}), f)
         problems, text = self.check()
         self.assertEqual(problems, 0)
-        self.assertIn("✓ Infinitary's own cards (fm) are mirrored as Basecamp to-dos", text)
+        self.assertIn("✓ Infinitary's own cards (fm) are mirrored as Basecamp to-dos; the captain's check of a step "
+                      "presses that button", text)
+        with open(self.inf_config, "w") as f:
+            json.dump(dict(cfg, todos={}, infinitary_cards={"deciders": "operators"}), f)
+        self.assertIn("the captain or an operator's check of a step presses", self.check()[1])
+        with open(self.inf_config, "w") as f:
+            json.dump(dict(cfg, todos={}, infinitary_cards={}), f)
         with open(os.path.join(self.cfgdir, "infinitary-cards.json"), "w") as f:
             json.dump({"down": {"since": "2026-12-01T00:00:00Z", "error": "InfinitaryDown: NO_CHANNEL"}}, f)
         problems, text = self.check()
