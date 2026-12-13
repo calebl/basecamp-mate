@@ -284,6 +284,18 @@
   nothing: either way posts once. The first run records where the replies end and posts
   none of them. A failed post is logged as `FAILED inbox reply to note <id>` once and
   retried every run until it posts, without holding up later replies; a dry run logs only.
+- Infinitary card mirror: with `infinitary_cards` set (and the Infinitary target), each run
+  reads Infinitary's open cards with `infinitary-axi card list`, and each new card once with
+  `card show --full`; it never runs `card act`, `card reply` or `card close`, so nothing is
+  pressed, answered or closed in Infinitary. Only the card types the config names are
+  mirrored; a secrets card or one whose buttons are a sign-in never is. Its only Basecamp
+  writes are a to-do per mirrored card, assigned to the captain, where `todos` (or its own
+  `list` and `project`) says; and, once the card closes in Infinitary, one comment on that
+  to-do and its completion, both by the to-do id stored in `todos.json`. A card counts as
+  closed only when a whole card list leaves it out and `card show` answers "No card". Every
+  5 minutes each open mirror's to-do is read back by its id; completed, trashed, archived or
+  not_found closes that mirror alone and writes nothing. While Infinitary's cards can't be
+  read, nothing is written to Basecamp. A dry run reads Infinitary and logs only.
 - Session alert: inbox notes wake only a running firstmate session, so after a reboot
   (or a crash) nothing handles them. With `session_alert` set (and `inbox` on), each minute
   the run reads the inbox delivery's firstmate home, read-only: line 1 of

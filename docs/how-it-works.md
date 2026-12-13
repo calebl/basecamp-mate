@@ -67,7 +67,7 @@ Most have a timer step; the others are carried out by the agent with the command
 agent's side of each is in [`prompts/base.md`](../prompts/base.md).
 
 The timer runs `run.sh` every 30 seconds, and each behavior's step runs when it is due
-(`timer.json` keeps when each last ran): `notifications` and `inbox-delivery` every run;
+(`timer.json` keeps when each last ran): `notifications`, `infinitary-cards` and `inbox-delivery` every run;
 `card-mirror`, `release-announcements`, `checkin-answering`, `assigned-todos`, `assigned-cards` and
 `assigned-steps` every 5 minutes; `security-advisories` and `timesheet` hourly; `backup` daily; and `chat-inbox`, `chat-watch`, `decision-todos`, `reports` and
 `pings` hourly, as the repair sweep behind `notifications`, which reads their surfaces as soon as something changes.
@@ -90,6 +90,7 @@ Without `notifications` (no `profile`, or `"notifications": false`) those five r
 | `assigned-steps` | `assigned_steps` | `--assigned-steps` | the to-do request readers for card steps assigned to the agent, then the comments on their cards that concern the agent (5 min) | as `assigned-todos`; `todo comment` comments on the card; `todo complete` checks the step off |
 | `reports` | `message_board` | `--reports` | comment and boost readers on the agent's messages (hourly sweep) | `post-message`; `reply` to feedback |
 | `pings` | `pings` | `--pings` | Ping reader (hourly sweep) | `reply` to each line, in the Ping |
+| `infinitary-cards` | `infinitary_cards` (with the Infinitary target) | `--infinitary-cards` (with `--infinitary` and `--todos`) | read Infinitary's open cards (`card list`, and `card show` once per new card); mirror each of a named type as a to-do assigned to the owner, never a secrets or sign-in card; complete the to-do by its id once the card closes; read the mirrors' to-dos back every 5 minutes | none: the owner answers the card in Infinitary; the agent's to-do commands refuse a mirror |
 | `inbox-delivery` | `inbox` | `--inbox`, or `--infinitary [PATH]` | deliver each new pending record as a firstmate inbox note, or as a note in Infinitary's inbox | handle the note, then `fm-inbox.sh drain --ack` (Infinitary: `pending`, then `done`) |
 | `inbox-replies` | `inbox` (a firstmate home, not Infinitary) | `--inbox` | post firstmate's `fm-inbox.sh reply <note id>` to a Basecamp note where the record was made, through `reply`, once (each run; the first run posts none of the replies already there) | answer a chat line, Ping, mention or comment with `basecamp-mate reply` or `fm-inbox.sh reply`: either way posts once |
 | `session-alert` | `session_alert` | `--session-alert [MINUTES]` (with `--inbox` or `--infinitary`; setup asks) | tell the owner once in chat when no firstmate session holds the lock while inbox notes wait, or when Infinitary takes no notes or no rule listens (each minute) | start the session (or Infinitary) again |

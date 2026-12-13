@@ -72,7 +72,9 @@ refusing when the dock has no chat. `--infinitary [PATH]` hands records to Infin
 mate instead: `"inbox": {"target": "infinitary", "axi": <the full path to infinitary-axi>}`
 (PATH, else the one on `PATH`; refused when there is none), with the card mirror off, no wake
 check, and `--home` any folder for the config and state; `--timesheet` is refused with it
-(see [Infinitary](infinitary.md)). `--listen` is still accepted and does nothing (notifications
+(see [Infinitary](infinitary.md)). `--infinitary-cards` (with `--infinitary` and `--todos`)
+adds `"infinitary_cards": {}`: Infinitary's own decision cards mirrored as to-dos (see
+[Infinitary's own cards in Basecamp](infinitary.md#infinitarys-own-cards-in-basecamp)). `--listen` is still accepted and does nothing (notifications
 replaced the event listener); a config that differs from the discovered one only in a
 `"listen"` key is rewritten without it, no `--force` needed, unless that key still holds
 `"unmonitored": false`. `--pings` adds

@@ -71,7 +71,9 @@ store and never waits on a locked system keyring.
 inbox delivery drops each one into Infinitary's inbox with infinitary-axi (PATH, else the
 one found on this PATH, recorded as a full path; refused when there is none), with the card
 mirror off and no wake check, and --home is any folder of the owner's for the config and
-state (docs/infinitary.md); --timesheet is refused with it.
+state (docs/infinitary.md); --timesheet is refused with it. --infinitary-cards (with --infinitary and --todos) also
+mirrors Infinitary's own decision cards as to-dos assigned to the owner, where decisions go
+("infinitary_cards": {}).
 
 The only Basecamp write is creating a missing regular column, and only with
 --create-missing-columns.
@@ -261,7 +263,7 @@ class Init:
                  participants_domains=(), participants_company=None, repo_map=(), create_missing=False, dry=False,
                  force=False, cards=True, assign_captain=True, todos=False, reports=False, every_line=False, checkins=None, releases=True, inbox=False,
                  session_alert=None, pings=False, assigned_todos=False, assigned_anywhere=False, assigned_cards=False, assigned_steps=False, mentions_anywhere=False, advisories=(), backup=None, timesheet=False, chats=True,
-                 no_keyring=None, blocked=None, replace_people=False, infinitary=None, runner=subprocess.run, system=None,
+                 no_keyring=None, blocked=None, replace_people=False, infinitary=None, infinitary_cards=False, runner=subprocess.run, system=None,
                  sync_dir=HERE, out=print, which=shutil.which):
         self.account, self.project = parse_url(url)
         # None: the firstmate target. Else Infinitary's: the path to infinitary-axi, or "" to find it on PATH. Infinitary
@@ -271,6 +273,10 @@ class Init:
             if timesheet:
                 raise Refuse("--timesheet reads a firstmate crew's Claude Code transcripts; it cannot go with --infinitary")
             cards, inbox = False, True
+        if infinitary_cards and (infinitary is None or not todos):
+            raise Refuse("--infinitary-cards mirrors Infinitary's own cards as to-dos where decisions go: it needs "
+                         "--infinitary and --todos")
+        self.infinitary_cards = infinitary_cards
         self.login, self.home = login, os.path.abspath(home)
         self.captain_arg, self.listen_to, self.operator_args = captain, list(listen_to), list(operators)
         self.agent_arg = agent
@@ -474,6 +480,8 @@ class Init:
                 cfg[key] = {"questionnaires": ids, "timezone": self.checkins}
         if self.infinitary is not None:
             cfg["inbox"] = {"target": "infinitary", "axi": self.axi()}
+            if self.infinitary_cards:
+                cfg["infinitary_cards"] = {}
         elif self.inbox:
             cfg["inbox"] = {}
         if self.session_alert is not None:
@@ -858,6 +866,9 @@ def cli(argv, **kw):
                     help="hand records to Infinitary's first mate: each as a note in Infinitary's inbox through "
                          "infinitary-axi (this path, else the one on PATH), with the card mirror off; --home is any "
                          "folder for the config and state (docs/infinitary.md)")
+    ap.add_argument("--infinitary-cards", action="store_true",
+                    help="with --infinitary and --todos: mirror Infinitary's own decision cards (the first mate's) as "
+                         "to-dos assigned to the owner, completed when the card closes; nothing is pressed from Basecamp")
     ap.add_argument("--listen", action="store_true", help=argparse.SUPPRESS)  # retired: notifications replaced it
     ap.add_argument("--pings", action="store_true",
                     help="relay the owner's Pings (direct messages) to the --login; the agent answers with sync.py reply")
@@ -913,7 +924,7 @@ def cli(argv, **kw):
              checkins=a.checkins, releases=not a.no_releases, inbox=a.inbox, session_alert=a.session_alert, pings=a.pings,
              assigned_todos=a.assigned_todos, assigned_anywhere=a.assigned_todos_anywhere, assigned_cards=a.assigned_cards, assigned_steps=a.assigned_steps, mentions_anywhere=a.mentions_anywhere, advisories=a.advisories, backup=a.backup, timesheet=a.timesheet, chats=not a.no_chats, no_keyring=a.no_keyring,
              blocked=False if a.no_blocked_reply else a.blocked_reply, replace_people=a.replace_people,
-             infinitary=a.infinitary, **kw).main()
+             infinitary=a.infinitary, infinitary_cards=a.infinitary_cards, **kw).main()
     except Refuse as e:
         print(e, file=sys.stderr)
         return 2

@@ -63,6 +63,14 @@ TRUNCATED = re.compile(r"Showing (\d+) of (\d+) results")
 # Where an Infinitary inbox event says it came from (`infinitary-axi note --source`).
 INFINITARY_SOURCE = "basecamp-mate"
 
+# The todos.json "type" of a to-do that mirrors one of Infinitary's own cards (behaviors.InfinitaryCards), its key's
+# prefix, the shape of a card id `infinitary-axi card list` lists, and its answer for a card that is not there (0.8.17:
+# "error: No card <id>", code REFUSED, exit 1; REFUSED alone also means the command is off).
+INFINITARY_CARD = "infinitary-card"
+INFINITARY_CARD_KEY = INFINITARY_CARD + "-"
+CARD_ID = re.compile(r"card-[A-Za-z0-9][A-Za-z0-9._-]*")
+NO_CARD = re.compile(r"^error: No card (\S+)\s*$", re.M)
+
 # Logged once when a request's to-do, card or step refetch answers not_found: final for that record, never retried.
 NOT_FOUND = "not found (deleted, or out of this login's reach)"
 
@@ -81,6 +89,15 @@ class TaskGone(RuntimeError):
 
 class WrongLogin(RuntimeError):
     """Nothing may run as this login: it is not the agent's (Tools.wrong_login)."""
+
+
+class InfinitaryDown(RuntimeError):
+    """An `infinitary-axi` read failed: the command missing, Infinitary closed (NO_CHANNEL), its command off, or an answer
+    that is not the JSON it promises."""
+
+
+class CardGone(RuntimeError):
+    """`infinitary-axi card show` answered that the card is not there: it was closed (or never existed)."""
 
 
 class Tools:
@@ -658,6 +675,58 @@ class Tools:
         if not isinstance(receipt, dict) or not receipt.get("event"):
             raise RuntimeError(f"infinitary-axi note answered no receipt: {(r.stdout + r.stderr).strip()[:300]}")
         return receipt
+
+    def infinitary_read(self, axi, *args):
+        """Run `infinitary-axi <args> --json`, one of the two card reads below and nothing else, and return its JSON
+        object. Raises CardGone when `card show` answers that its card is not there, InfinitaryDown on any other failure.
+        The card commands that change a card (act, reply, close) are never run from here."""
+        if args[:2] not in (("card", "list"), ("card", "show")):
+            raise ValueError(f"infinitary_read reads cards only, not {' '.join(args[:2])}")
+        what = f"infinitary-axi {' '.join(args[:2])}"
+        try:
+            r = self.run([axi, *args, "--json"], capture_output=True, text=True, timeout=60)
+        except FileNotFoundError:
+            raise InfinitaryDown(f"{axi} was not found: set the config's \"inbox\" \"axi\" to the full path of a copy of "
+                                 "infinitary-axi (docs/infinitary.md)") from None
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise InfinitaryDown(f"{what}: {type(e).__name__}: {e}") from None
+        said = ((r.stdout or "") + (r.stderr or "")).strip()
+        if r.returncode != 0:
+            gone = NO_CARD.search(said)
+            if args[1] == "show" and gone and gone.group(1) == args[2]:
+                raise CardGone(f"Infinitary has no card {args[2]}")
+            raise InfinitaryDown(f"{what} exited {r.returncode}: {said[:300]}")
+        try:
+            out = json.loads(r.stdout)
+        except (TypeError, ValueError):
+            out = None
+        if not isinstance(out, dict):
+            raise InfinitaryDown(f"{what} answered no JSON object: {said[:300]}")
+        return out
+
+    def infinitary_cards(self, axi):
+        """Infinitary's open cards, from `infinitary-axi card list` (a read): (cards, complete). Each card is
+        {"id", "kind", "title", "from"}; `complete` is True only when the list's "count" ("3 of 3") says it holds every
+        open card, so a card missing from a list cut short is never taken as closed."""
+        out = self.infinitary_read(axi, "card", "list")
+        cards = out.get("cards")
+        if not isinstance(cards, list) or not all(isinstance(c, dict) and CARD_ID.fullmatch(str(c.get("id") or ""))
+                                                  for c in cards):
+            raise InfinitaryDown(f"infinitary-axi card list answered no list of cards: {json.dumps(out)[:300]}")
+        m = re.fullmatch(r"\s*(\d+)\s+of\s+(\d+)\s*", str(out.get("count") or ""))
+        complete = bool(m) and m.group(1) == m.group(2) and int(m.group(1)) == len(cards)
+        return cards, complete
+
+    def infinitary_card(self, axi, card):
+        """One of Infinitary's cards in full, from `infinitary-axi card show <id> --full` (a read): its title, from, body,
+        actions (each {"id", "label", "recommended"}), questions, thread and version. Raises CardGone when it is not
+        there."""
+        if not CARD_ID.fullmatch(str(card)):
+            raise ValueError(f"{card!r} is not an Infinitary card id")
+        out = self.infinitary_read(axi, "card", "show", card, "--full")
+        if out.get("id") != card:
+            raise InfinitaryDown(f"infinitary-axi card show {card} answered another card: {str(out.get('id'))[:100]}")
+        return out
 
     def session_holder(self, fm_home):
         """The pid holding firstmate home `fm_home`'s primary session lock, or None when no live process holds it.
@@ -1362,6 +1431,8 @@ class Tools:
                 rec = state.get(key)
                 if rec is None or rec.get("completed") or rec.get("closed"):
                     continue
+                if rec.get("type") == INFINITARY_CARD:
+                    continue  # mirrors an Infinitary card: the infinitary-cards bridge alone reads it; nothing is relayed
                 if requests is not None and bool(rec.get("request")) != requests:
                     continue
                 step = rec.get("type") == "step"
@@ -2849,6 +2920,8 @@ class Tools:
         self.need_todos(requests=False)
         if not key or not title.strip():
             raise ValueError("a to-do needs a key and a title")
+        if key.startswith(INFINITARY_CARD_KEY):
+            raise ValueError(f"keys starting {INFINITARY_CARD_KEY} are the Infinitary card mirror's; choose another key")
         if title.startswith("-"):
             raise ValueError("a to-do title cannot start with '-'")
         subtasks = [{"text": q.strip(), "done": None} for q in subtasks]
@@ -2865,12 +2938,9 @@ class Tools:
             return None
         if self.refused(f"todo create {key}", "owner"):
             return None
-        home = str(self.todos.get("project") or self.project)  # where the configured to-do set and list are
-        bucket = str(project or home)
-        todolist = todolist or (self.todos.get("list") if bucket == home else None)
-        todoset = self.todos.get("todoset") if bucket == home else None
-        where = (["--card-table", str(card[0]), "--column", str(card[1])] if card else
-                 ["--list", str(todolist)] if todolist else ["--loose"] + (["--todoset", str(todoset)] if todoset else []))
+        bucket, where = self.todo_place(todolist, project)
+        if card:
+            where = ["--card-table", str(card[0]), "--column", str(card[1])]
         if self.dry:
             self.log(f"dry todo create {key}: {' '.join(where)} in project {bucket}, assigned to {self.captain}")
             return None
@@ -2900,6 +2970,107 @@ class Tools:
                 self.save_json("todos.json", state)
             self.log(f"todo create {key}: subtask {n} {sub['id']}")
         return tid
+
+    def todo_place(self, todolist=None, project=None):
+        """Where a new to-do goes: (its project id, the `todos create` placement flags). In `project` (default "todos":
+        {"project": id}, else the configured project): into `todolist`, else the configured list, else loose on the
+        configured to-do set (or the project's only one). The configured set and list belong to the configured decisions
+        project, so another `project` takes only `todolist`."""
+        todos = self.todos or {}
+        home = str(todos.get("project") or self.project)  # where the configured to-do set and list are
+        bucket = str(project or home)
+        todolist = todolist or (todos.get("list") if bucket == home else None)
+        todoset = todos.get("todoset") if bucket == home else None
+        return bucket, (["--list", str(todolist)] if todolist else
+                        ["--loose"] + (["--todoset", str(todoset)] if todoset else []))
+
+    def mirror_card(self, key, card, kind, title, description, todolist=None, project=None):
+        """Create the to-do that mirrors Infinitary card `card` (of type `kind`, as `card show` returned it), assigned to
+        the captain, and track it in todos.json under `key` with "type": "infinitary-card", its card id, type and version.
+        It goes where todo_place puts it. The record is written as soon as Basecamp answers, so a later failure never
+        makes a second to-do. Returns the record, or None in a dry run (logged)."""
+        if title.startswith("-"):
+            raise ValueError("a to-do title cannot start with '-'")
+        bucket, where = self.todo_place(todolist, project)
+        if self.dry:
+            self.log(f"dry infinitary cards: mirror card {card['id']} as a to-do ({' '.join(where)} in project {bucket}), "
+                     f"assigned to {self.captain}")
+            return None
+        args = ["todos", "create", title, *where, "--assignee", str(self.captain)]
+        if description.strip():
+            args.append(f"--description={description.strip()}")
+        data = self.bc(*args, project=bucket) or {}
+        rec = {"type": INFINITARY_CARD, "todo": data["id"], "title": title, "url": data.get("app_url"), "card": card["id"],
+               "card_kind": kind, "version": card.get("version"), "created": now_iso(),
+               **({"bucket": int(bucket)} if bucket != str(self.project) else {})}
+        with self.locked("todos.json"):
+            state = self.load("todos.json", {})
+            state[key] = rec
+            self.save_json("todos.json", state)
+        self.log(f"infinitary cards: card {card['id']} mirrored as todo {data['id']} in project {bucket} "
+                 f"{data.get('app_url') or ''}".rstrip())
+        return rec
+
+    def close_mirror(self, key, why, completed=False):
+        """Mark the Infinitary card mirror `key` closed (todos.json "closed": {"why", "at"}), and completed when Basecamp
+        shows its to-do completed: it is read no more and never made again. Local state only."""
+        if self.dry:
+            self.log(f"dry infinitary cards: {key} closed ({why})")
+            return
+        with self.locked("todos.json"):
+            state = self.load("todos.json", {})
+            state[key]["closed"] = {"why": why, "at": now_iso()}
+            if completed:
+                state[key]["completed"] = now_iso()
+            self.save_json("todos.json", state)
+
+    def mirror_todo(self, key, rec):
+        """The to-do Infinitary card mirror `key` made, refetched by its stored id; None when Basecamp answers not_found
+        (deleted, or out of this login's reach), which is about that to-do alone. Any other failure raises."""
+        errors = self.errors
+        try:
+            return self.todo(rec["todo"], rec.get("bucket"))
+        except BasecampError as e:
+            if e.code != "not_found":
+                raise
+            self.errors = errors  # about this to-do only: the run's readers worked
+            return None
+
+    def complete_mirror(self, key, rec, note):
+        """Complete the to-do Infinitary card mirror `key` made, by its stored id, once its card closed in Infinitary:
+        first a comment (`note`), once, then the completion, read back. A to-do Basecamp no longer has, or shows
+        completed, trashed or archived already, is only marked closed. Returns why the mirror closed, or None when it
+        stays open (a dry run, or a failure, logged and tried again next run)."""
+        name = f"infinitary cards: {key}"
+        bucket = rec.get("bucket")
+        try:
+            todo = self.mirror_todo(key, rec)
+            if todo is None:
+                self.log(f"{name}: todo {rec['todo']} {NOT_FOUND}; the mirror closes")
+                self.close_mirror(key, "todo not_found")
+                return "todo not_found"
+            if todo.get("completed") or todo.get("status") not in (None, "active"):
+                why = "todo completed" if todo.get("completed") else f"todo {todo.get('status')}"
+                self.log(f"{name}: the card closed in Infinitary; its todo {rec['todo']} is already {why[5:]}")
+                self.close_mirror(key, "card closed", completed=bool(todo.get("completed")))
+                return "card closed"
+            if self.dry:
+                self.log(f"dry {name}: comment on and complete todo {rec['todo']}: its card closed in Infinitary")
+                return None
+            if not rec.get("closing_comment"):
+                c = self.bc("comments", "create", str(rec["todo"]), "-", input=note, project=bucket) or {}
+                with self.locked("todos.json"):
+                    state = self.load("todos.json", {})
+                    state[key]["closing_comment"] = c.get("id") or True
+                    self.save_json("todos.json", state)
+            self.bc("todos", "complete", str(rec["todo"]), project=bucket)
+            self.verify_completed(name, rec["todo"], bucket)
+        except RuntimeError as e:
+            self.log(f"{name}: could not complete todo {rec['todo']} for its closed card, trying again next run: {e}")
+            return None
+        self.close_mirror(key, "card closed", completed=True)
+        self.log(f"{name}: card {rec['card']} closed in Infinitary; completed todo {rec['todo']}")
+        return "card closed"
 
     def timing(self, todo):
         """When scheduled request `todo` is done by default: {"when": "ask" | "due" | "before", "list": its list (or
@@ -2966,6 +3137,10 @@ class Tools:
             raise ValueError(f"{rid} is not tracked yet, so the decision needs a --key")
         if tracked is None and key in state:
             raise ValueError(f"key {key} already tracks to-do {state[key]['todo']}")
+        if tracked is not None:
+            refuse_mirror(tracked, state[tracked])
+        elif key.startswith(INFINITARY_CARD_KEY):
+            raise ValueError(f"keys starting {INFINITARY_CARD_KEY} are the Infinitary card mirror's; choose another key")
         key = tracked or key
         if self.refused(f"decide {key}", "owner"):
             return None
@@ -3004,6 +3179,8 @@ class Tools:
         created is adopted in place instead: that record, under its own key, becomes the agent's decision to-do, so
         `todo complete` completes the to-do itself once its steps are done. One someone else created stays as it is."""
         self.need_todos(requests=False)
+        if key.startswith(INFINITARY_CARD_KEY):
+            raise ValueError(f"keys starting {INFINITARY_CARD_KEY} are the Infinitary card mirror's; choose another key")
         bucket = str(project or self.project)
         with self.locked("todos.json"):
             state = self.load("todos.json", {})
@@ -3055,15 +3232,17 @@ class Tools:
 
     def tracked(self, ref, open_first=False):
         """The (key, record) of a tracked to-do, by key or by to-do id (an id with `open_first`: its open entry first,
-        when one is)."""
+        when one is). A to-do that mirrors an Infinitary card is refused (raised): the bridge alone keeps it."""
         state = self.load("todos.json", {})
         if ref in state:
+            refuse_mirror(ref, state[ref])
             return ref, state[ref]
         hits = [(k, r) for k, r in state.items() if str(r["todo"]) == str(ref)]
         hit = next((h for h in hits if open_first and not h[1].get("completed") and not h[1].get("closed")),
                    hits[0] if hits else None)
         if hit is None:
             raise RuntimeError(f"no tracked to-do {ref} in todos.json")
+        refuse_mirror(*hit)
         return hit
 
     def todo_comment(self, ref, text):
@@ -3466,6 +3645,13 @@ class Tools:
         out("  participants by rule (they may ask; never their boosts or assignments): " + ("; ".join(rules) or "none"))
         out("Blocked senders: " + (f"one automatic reply when they address the agent: {self.blocked_reply!r}"
                                    if self.blocked_reply is not None else 'dropped with no reply ("blocked" is off)'))
+
+
+def refuse_mirror(key, rec):
+    """Raise when tracked to-do `key` mirrors one of Infinitary's own cards: the agent's to-do commands never touch it."""
+    if rec.get("type") == INFINITARY_CARD:
+        raise RuntimeError(f"{key} is the to-do that mirrors Infinitary card {rec.get('card')}: basecamp-mate keeps it in "
+                           "step with the card and completes it when the card closes; answer the card in Infinitary")
 
 
 def request_fields(rec):
