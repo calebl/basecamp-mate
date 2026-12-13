@@ -17,8 +17,8 @@ import hashlib, html, json, math, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from tools import (AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, THREADS, CardGone, InfinitaryDown, history,
-                   item_recording, now_iso, parse_reading, recording_type)
+from tools import (ACTION_ID, AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, NOT_FOUND, THREADS, VERSION, CardGone,
+                   InfinitaryDown, history, item_recording, now_iso, parse_reading, parse_time, recording_type)
 
 COLUMNS = ("Triage", "Not now", "Figuring it out", "In progress", "Ready for QA", "Done")
 SLOW, SWEEP, DAY = 300, 3600, 86400  # seconds: the card mirror's, releases' and check-ins' cadence; the hourly repair sweep's; the backup's
@@ -795,6 +795,11 @@ SIGN_IN = re.compile(r"sign[\s_-]?in|log[\s_-]?in", re.I)  # a button that signs
 MAX_MIRRORS = 20  # open mirrors at most; more cards wait until one closes
 CARDS_STATE = "infinitary-cards.json"
 CLOSED_NOTE = "This card was closed in Infinitary, so basecamp-mate completed this to-do."
+ANSWER = "answer"  # the first mate card's "I'll answer in the message box": answered in words, never offered as a step
+ALWAYS_ALLOW = "allow-always"  # "Always allow": a standing permission, offered as a step only with "always_allow"
+# Whose check of a mirror's step presses its button, by the config's "deciders": the roles, and how a note names them.
+DECIDERS = {"captain": ("captain",), "operators": AUTHORITY}
+WHO_MAY = {"captain": "the captain", "operators": "the captain or an operator"}
 
 
 def card_type(cid):
@@ -822,9 +827,34 @@ def card_title(card):
     return "Infinitary: " + re.sub(r"\s+", " ", str(card.get("title") or card["id"])).strip()
 
 
-def card_description(card):
-    """The mirror to-do's description (Markdown): the card's body, who it is from, its questions and buttons, and that it
-    is answered in Infinitary."""
+def button_label(a):
+    """Card button `a`'s label, as one line, with "(recommended)" after the recommended one."""
+    label = re.sub(r"\s+", " ", str(a.get("label") or "")).strip().lstrip("-").strip() or str(a.get("id"))
+    return label + (" (recommended)" if a.get("recommended") else "")
+
+
+def offered(card, always_allow=False):
+    """The buttons of Infinitary card `card` its mirror offers as steps, in the card's order: [(button id, step title)].
+    None at all for a card with questions (mirrored as information only, answered in Infinitary) or one without a
+    version to press; never the first mate's "I'll answer in the message box" (ANSWER), and "Always allow" only with the
+    config's "always_allow"."""
+    if card.get("questions") or not VERSION.fullmatch(str(card.get("version") or "")):
+        return []
+    out = []
+    for a in card.get("actions") or []:
+        aid = str(a.get("id") or "") if isinstance(a, dict) else ""
+        if not ACTION_ID.fullmatch(aid) or not a.get("label"):
+            continue
+        if card_type(card.get("id")) == "fm" and aid == ANSWER or aid.split(":", 1)[0] == ALWAYS_ALLOW and not always_allow:
+            continue
+        out.append((aid, button_label(a)))
+    return out
+
+
+def card_description(card, steps=(), deciders="captain"):
+    """The mirror to-do's description (Markdown): the card's body, who it is from, its questions, and how it is
+    answered: by checking one of its `steps` ((button id, title) from `offered`), else in Infinitary (its buttons
+    listed)."""
     out = []
     body = str(card.get("body") or "").strip()
     if body:
@@ -835,13 +865,65 @@ def card_description(card):
                       json.dumps(q, ensure_ascii=False)) for q in card.get("questions") or []]
     if questions:
         out += ["", "Its questions:"] + [f"- {q}" for q in questions]
-    buttons = [str(a["label"]) + (" (recommended)" if a.get("recommended") else "") for a in card.get("actions") or []
-               if isinstance(a, dict) and a.get("label")]
+    if steps:
+        out += ["", f"To answer, check one of its steps: basecamp-mate presses that button in Infinitary within a minute. "
+                    f"Only {WHO_MAY[deciders]}'s check counts; anyone else's is undone. To answer in words, answer it in "
+                    "Infinitary."]
+        return "\n".join(out)
+    buttons = [button_label(a) for a in card.get("actions") or [] if isinstance(a, dict) and a.get("label")]
     if buttons:
         out += ["", "Its buttons:"] + [f"- {b}" for b in buttons]
-    out += ["", "Answer it in Infinitary: basecamp-mate presses nothing from Basecamp, and completes this to-do once the "
-                "card closes there."]
+    out += ["", ("It asks questions, so answer" if questions else "Answer") + " it in Infinitary: basecamp-mate presses "
+                "nothing for this card from Basecamp, and completes this to-do once the card closes there."]
     return "\n".join(out)
+
+
+def card_seen(card):
+    """What a mirror remembers of the card version it drew, to say what a redraw changed: its title, its buttons and a
+    digest of its body."""
+    return {"title": str(card.get("title") or ""), "buttons": [button_label(a) for a in card.get("actions") or []
+                                                               if isinstance(a, dict) and a.get("label")],
+            "body": hashlib.sha256(str(card.get("body") or "").encode()).hexdigest()[:16]}
+
+
+def change_note(seen, card, steps):
+    """The comment a redraw posts: that the card changed in Infinitary, what changed (from `seen`, what card_seen kept of
+    the version before), and that its steps were replaced."""
+    now, seen = card_seen(card), seen or {}
+    said = []
+    if seen.get("title") is not None and seen.get("title") != now["title"]:
+        said.append(f"Its title is now “{now['title']}”.")
+    if seen.get("body") is not None and seen.get("body") != now["body"]:
+        said.append("Its text changed (the description shows it now).")
+    if seen.get("buttons") is not None and seen.get("buttons") != now["buttons"]:
+        said.append("Its buttons are now: " + ("; ".join(now["buttons"]) or "none") + ".")
+    replaced = ("Its steps were replaced with new ones for its buttons now; a check of an old step is not pressed."
+                if steps else "Its old steps were removed: answer it in Infinitary.")
+    return " ".join(["This card changed in Infinitary.", *said, replaced])
+
+
+def closed_note(rec):
+    """The comment on a mirror's to-do when its card closed in Infinitary: who answered it, when the bridge pressed it."""
+    p = rec.get("press") or {}
+    if p.get("state") == "pressed":
+        return (f"This card closed in Infinitary after basecamp-mate pressed “{p.get('label')}” for {p.get('name')}, so "
+                "basecamp-mate completed this to-do.")
+    return CLOSED_NOTE
+
+
+def press_note(p):
+    """The comment that says how press `p` (a mirror's "press") went; its step is unchecked unless it was pressed."""
+    label = p.get("label")
+    return {
+        "pressed": f"Pressed “{label}” in Infinitary, as {p.get('name')} checked it.",
+        "refused": f"Infinitary refused the press of “{label}”, so nothing was pressed and the step was unchecked. The "
+                   "card may have changed or closed: if it changed, this to-do gets new steps; otherwise answer it in "
+                   "Infinitary.",
+        "failed": f"basecamp-mate could not press “{label}” in Infinitary, so the step was unchecked. Answer the card in "
+                  "Infinitary.",
+        "unknown": f"The press of “{label}” may not have gone through, so the step was unchecked. Check the card in "
+                   "Infinitary.",
+    }[p["state"]]
 
 
 class InfinitaryCards(Behavior):
@@ -854,9 +936,25 @@ class InfinitaryCards(Behavior):
     says, and every card left out is logged once. The to-do goes where "todos" puts
     decisions, or the config's own "list" and "project"; todos.json keeps it under
     "infinitary-card-<card id>" ("type": "infinitary-card", the card's id, type and
-    version), so the to-do readers and the agent's to-do commands leave it alone. Nothing is
-    ever pressed: the to-do lists the card's buttons and questions, and is answered in
-    Infinitary. A mirrored card missing from a whole card list (its "count" "N of N") is
+    version), so the to-do readers and the agent's to-do commands leave it alone.
+
+    Each of the card's buttons is a step on the to-do, assigned to the captain (`offered`:
+    never the first mate's "I'll answer in the message box", "Always allow" only with
+    "always_allow", and none on a card with questions, which is answered in Infinitary).
+    Every run each open mirror's card is shown again and its steps read. A step checked by
+    the captain (or, with "deciders": "operators", an operator) presses that button with
+    `infinitary-axi card act <card> <button> --version <the version its steps were made
+    for>`, at most once per version: the press is recorded ("pressing") before it is made,
+    so a run that stops in between never presses again, and its step is unchecked with a
+    comment instead. Of several checks the earliest (by Basecamp's own event times) wins.
+    Anyone else's check, the agent's own and a check timed before the version's steps were
+    made (version_since, Basecamp's created_at of its first step) are unchecked, by the
+    stored step id, and press nothing. A refused or failed press is a comment and an
+    unchecked step. When the card's version changes (a redraw), the to-do's text is redrawn,
+    a comment says what changed, the old steps are deleted by their stored ids and new ones
+    made, so every check belongs to exactly one version.
+
+    A mirrored card missing from a whole card list (its "count" "N of N") is
     shown once more; only Infinitary's own "No card" answer closes it, and its to-do is then
     commented on and completed by its stored id. A list cut short completes nothing. Every 5
     minutes each open mirror's to-do is read back by its id: completed, trashed, archived or
@@ -864,7 +962,7 @@ class InfinitaryCards(Behavior):
     mirrored again). While Infinitary does not answer (closed, its command off or missing),
     nothing changes in Basecamp; one FAILED line marks the start and one line the end
     (infinitary-cards.json "down"). At most 20 mirrors are open; more cards wait. A dry run
-    reads Infinitary and logs only.
+    reads Infinitary and Basecamp and logs only: it presses and writes nothing.
     """
     name, keys = "infinitary-cards", ("infinitary_cards",)
 
@@ -874,9 +972,16 @@ class InfinitaryCards(Behavior):
         self.on = opts is not None and opts is not False
         if not self.on:
             return
-        if not isinstance(opts, dict) or set(opts) - {"types", "list", "project"}:
+        if not isinstance(opts, dict) or set(opts) - {"types", "list", "project", "deciders", "always_allow"}:
             raise ValueError('config "infinitary_cards" must be {} or {"types": [<card type>, ...], "list": <to-do list '
-                             'id>, "project": <project id>}')
+                             'id>, "project": <project id>, "deciders": "captain" | "operators", "always_allow": '
+                             'true | false}')
+        self.deciders = opts.get("deciders", "captain")
+        if self.deciders not in DECIDERS:
+            raise ValueError('config "infinitary_cards" "deciders" must be "captain" (the default) or "operators"')
+        self.always_allow = opts.get("always_allow", False)
+        if not isinstance(self.always_allow, bool):
+            raise ValueError('config "infinitary_cards" "always_allow" must be true or false')
         target = inbox_target(cfg, t.home)
         if target is None or target[0] != "infinitary":
             raise ValueError('config "infinitary_cards" mirrors Infinitary\'s own cards; it needs "inbox": {"target": '
@@ -916,6 +1021,7 @@ class InfinitaryCards(Behavior):
             listed = {c["id"]: c for c in cards}
             self.close_gone(state, listed, complete)
             self.check_todos(state, listed)
+            self.tend(state, listed)
             self.mirror_new(state, listed)
         except InfinitaryDown as e:
             error = f"{type(e).__name__}: {e}"[:300]
@@ -945,7 +1051,7 @@ class InfinitaryCards(Behavior):
             try:
                 t.infinitary_card(self.axi, rec["card"])
             except CardGone:
-                t.complete_mirror(key, rec, CLOSED_NOTE)
+                t.complete_mirror(key, rec, closed_note(rec))
 
     def check_todos(self, state, listed):
         """Every 5 minutes, each open mirror's to-do read back by its stored id: one Basecamp shows completed, trashed or
@@ -1003,8 +1109,10 @@ class InfinitaryCards(Behavior):
                     t.log(f"infinitary cards: left out card {cid}: {why}")
                 continue
             failing = state.setdefault("failing", [])
+            steps = self.offered(full)
             try:
-                t.mirror_card(key, full, card_type(cid), card_title(full), card_description(full), self.list, self.project)
+                rec = t.mirror_card(key, full, card_type(cid), card_title(full),
+                                    card_description(full, steps, self.deciders), self.list, self.project)
             except (RuntimeError, ValueError, KeyError) as e:
                 said = f"{type(e).__name__}: {e}"
                 if key in failing:
@@ -1015,11 +1123,214 @@ class InfinitaryCards(Behavior):
                 continue
             state["failing"] = [k for k in failing if k != key]
             opened += 1
+            if rec is not None:
+                self.tending(state, key, lambda: self.draw(key, rec, full))
         if opened < MAX_MIRRORS:
             state.pop("capped", None)
         if not state.get("failing"):
             state.pop("failing", None)
         state["left_out"] = left
+
+    def offered(self, card):
+        """The buttons of `card` its mirror offers as steps, by this config (see `offered`)."""
+        return offered(card, self.always_allow)
+
+    def tending(self, state, key, work):
+        """Run `work` for mirror `key`; a Basecamp failure there (or a step that cannot be made) is about that mirror
+        alone: logged as FAILED once per cause (infinitary-cards.json "trouble") and tried again next run. Infinitary
+        not answering is not caught: the run stops changing Basecamp."""
+        trouble = state.setdefault("trouble", {})
+        try:
+            work()
+        except (InfinitaryDown, CardGone):
+            raise
+        except (RuntimeError, ValueError, KeyError) as e:
+            said = f"{type(e).__name__}: {e}"[:300]
+            if trouble.get(key) != said:
+                self.t.log(f"FAILED infinitary cards: {key}: {said}; trying again next run")
+            trouble[key] = said
+        else:
+            if trouble.pop(key, None):
+                self.t.log(f"infinitary cards: {key}: working again")
+        if not state["trouble"]:
+            state.pop("trouble")
+
+    def tend(self, state, listed):
+        """Each open mirror whose card is still listed: its card shown again (a read), a press a stopped run left
+        "pressing" settled as "unknown", a press not yet told commented on, the to-do redrawn when the card's version
+        changed (or its steps are not all made yet), else its checked steps read and the winning check pressed."""
+        t = self.t
+        for key, rec in sorted(self.mirrors().items()):
+            if rec.get("card") not in listed:
+                continue
+            try:
+                full = t.infinitary_card(self.axi, rec["card"])
+            except CardGone:
+                continue  # closed since the list was read: close_gone completes it next run
+            self.tending(state, key, lambda: self.tend_one(key, full))
+
+    def tend_one(self, key, full):
+        t = self.t
+        rec = t.load("todos.json", {})[key]
+        press = rec.get("press")
+        if press and press.get("state") == "pressing":
+            if t.dry:
+                t.log(f"dry infinitary cards: {key}: a press of {press.get('action')} was left pressing")
+                return
+            t.log(f"FAILED infinitary cards: {key}: a run stopped after recording the press of {press.get('action')} on "
+                  f"card {rec['card']} and before Infinitary answered; it is never pressed again")
+            press = dict(press, state="unknown", at=now_iso(), error="the run stopped before Infinitary answered")
+            rec = t.mirror_set(key, press=press)
+        if press and not press.get("told"):
+            rec = self.tell(key, dict(rec, press=press))
+        if full.get("version") != rec.get("version") or rec.get("drawn") != rec.get("version"):
+            self.draw(key, rec, full)
+            return
+        self.read_checks(key, rec)
+
+    def tell(self, key, rec):
+        """Say on the mirror's to-do how its press went (press_note) and, unless it was pressed, uncheck its step by the
+        stored id; then mark the press told. Returns the record."""
+        t, p = self.t, rec["press"]
+        if t.dry:
+            t.log(f"dry infinitary cards: {key}: comment that the press of {p.get('action')} was {p['state']}")
+            return rec
+        if p["state"] != "pressed":
+            t.uncheck_step(rec, p["step"])
+        t.mirror_comment(rec, press_note(p))
+        return t.mirror_set(key, press=dict(p, told=True))
+
+    def draw(self, key, rec, full):
+        """Bring mirror `key`'s to-do in line with card version `full`: when the version changed (a redraw), one comment
+        saying what changed and the old version's steps deleted by their stored ids; the title and description written
+        when they are not this version's; a step made (and recorded) for each offered button that has none yet; then
+        "drawn" and "version_since" (Basecamp's created_at of the version's first step) recorded. Each part is recorded
+        as it is done, so a run that stops part way resumes where it stopped."""
+        t, version = self.t, full.get("version")
+        steps = self.offered(full)
+        if t.dry:
+            t.log(f"dry infinitary cards: {key}: draw card {rec['card']} version {version} with {len(steps)} step(s)")
+            return
+        if rec.get("version") != version:
+            if rec.get("changed_comment") != version:
+                t.mirror_comment(rec, change_note(rec.get("seen"), full, steps))
+                rec = t.mirror_set(key, changed_comment=version)
+            for s in [s for s in rec.get("steps") or [] if s.get("version") != version]:
+                t.delete_step(rec, s["id"])
+                rec = t.mirror_set(key, steps=[x for x in rec.get("steps") or [] if x["id"] != s["id"]])
+            t.log(f"infinitary cards: {key}: card {rec['card']} changed in Infinitary (version {rec.get('version')} to "
+                  f"{version}); its steps are replaced")
+            rec = t.mirror_set(key, version=version, drawn=None, version_since=None)
+        if rec.get("described") != version:
+            title = card_title(full)
+            t.redescribe_mirror(rec, title, card_description(full, steps, self.deciders))
+            rec = t.mirror_set(key, described=version, title=title)
+        have = {s["action"] for s in rec.get("steps") or [] if s.get("version") == version}
+        for action, label in steps:
+            if action not in have:
+                t.add_mirror_step(key, rec, action, label, version)
+        rec = t.load("todos.json", {})[key]
+        made = [t.step_time(key, rec, s) for s in rec.get("steps") or [] if s.get("version") == version]
+        since = min((s["created_at"] for s in made), key=parse_time, default=None)
+        t.mirror_set(key, drawn=version, version_since=since, seen=card_seen(full))
+
+    def read_checks(self, key, rec):
+        """Read the current version's steps of mirror `key` (one `subtasks list`, then a checked step's events) and judge
+        each check by Basecamp's own times: the agent's own is unchecked; one before version_since, or by someone who may
+        not decide, is unchecked with a comment; of the rest the earliest is pressed and the others unchecked with a
+        comment. Nothing is read once this version was pressed."""
+        t, version = self.t, rec.get("version")
+        press = rec.get("press")
+        if press and press.get("version") == version:
+            return  # at most one press per version
+        mine = [s for s in rec.get("steps") or [] if s.get("version") == version]
+        if not mine or not rec.get("version_since"):
+            return
+        live = t.mirror_steps(rec)
+        if live is None:
+            t.log(f"infinitary cards: {key}: todo {rec['todo']} {NOT_FOUND}; the mirror closes and nothing is pressed "
+                  f"(card {rec['card']} stays open in Infinitary)")
+            t.close_mirror(key, "todo not_found")
+            return
+        checks = []
+        for n, s in enumerate(mine):
+            if not (live.get(str(s["id"])) or {}).get("completed"):
+                continue
+            try:
+                got = t.step_checked(rec, s["id"])
+            except RuntimeError as e:
+                t.log(f"infinitary cards: {key}: step {s['id']}: its events could not be read, trying again next run: {e}")
+                continue
+            if got is not None:
+                checks.append((parse_time(got[1]), n, s, got[0], got[1]))
+        since, allowed = parse_time(rec["version_since"]), []
+        me = t.acting_id()
+        for when, _, s, who, at in sorted(checks, key=lambda c: c[:2]):
+            name = who.get("name") or f"person {who.get('id')}"
+            if who.get("id") is not None and who.get("id") == me:
+                t.log(f"infinitary cards: {key}: step {s['id']} was checked by the agent's own login: not an answer, "
+                      "unchecked")
+                if not t.dry:
+                    t.uncheck_step(rec, s["id"])
+                continue
+            if when < since:
+                self.undo(key, rec, s, f"{name} checked “{s['label']}” at {at}, before this version of the card's steps "
+                                       "were made, so nothing was pressed and the check was undone.")
+                continue
+            role = t.role(who, admitted=False, bucket=rec.get("bucket"))
+            if role not in DECIDERS[self.deciders]:
+                self.undo(key, rec, s, f"Only {WHO_MAY[self.deciders]} can answer this card from Basecamp, so {name}'s "
+                                       f"check of “{s['label']}” was undone and nothing was pressed in Infinitary.")
+                continue
+            allowed.append((s, who, name, role, at))
+        if not allowed:
+            return
+        (s, who, name, role, at), rest = allowed[0], allowed[1:]
+        self.press(key, rec, s, who, name, role, at)
+        for s2, _, name2, _, _ in rest:
+            self.undo(key, rec, s2, f"{name} checked “{s['label']}” first, so that is the answer pressed; {name2}'s check "
+                                    f"of “{s2['label']}” was undone.")
+
+    def undo(self, key, rec, step, note):
+        """Uncheck `step` of mirror `key` by its stored id and comment `note` on its to-do; logged. A dry run logs only."""
+        t = self.t
+        t.log(f"infinitary cards: {key}: step {step['id']} unchecked, nothing pressed: {note}")
+        if t.dry:
+            return
+        t.uncheck_step(rec, step["id"])
+        t.mirror_comment(rec, note)
+
+    def press(self, key, rec, step, who, name, role, at):
+        """Press `step`'s button on mirror `key`'s card, as the version its steps were made for, once: the to-do is read
+        back first (one completed, trashed or archived, or not_found, closes the mirror and presses nothing), then the
+        press is recorded as "pressing" before `card act` runs, then its outcome, then told (`tell`)."""
+        t = self.t
+        todo = t.mirror_todo(key, rec)
+        status = None if todo is None else todo.get("status")
+        why = ("todo not_found" if todo is None else "todo completed" if todo.get("completed") else
+               f"todo {status}" if status not in (None, "active") else None)
+        if why:
+            t.log(f"infinitary cards: {key}: {why}; the mirror closes and nothing is pressed (card {rec['card']} stays "
+                  "open in Infinitary)")
+            t.close_mirror(key, why, completed=why == "todo completed")
+            return
+        p = {"version": rec["version"], "action": step["action"], "label": step["label"], "step": step["id"],
+             "by": who.get("id"), "name": name, "role": role, "checked_at": at, "state": "pressing", "at": now_iso()}
+        if t.dry:
+            t.log(f"dry infinitary cards: {key}: press {step['action']} on card {rec['card']} (version {rec['version']}) "
+                  f"for {name}")
+            return
+        rec = t.mirror_set(key, press=p)  # recorded before the press: a run that stops next never presses again
+        outcome, said = t.infinitary_act(self.axi, rec["card"], step["action"], rec["version"])
+        p = dict(p, state=outcome, at=now_iso(), **({"error": said} if outcome != "pressed" and said else {}))
+        rec = t.mirror_set(key, press=p)
+        if outcome == "pressed":
+            t.log(f"infinitary cards: {key}: pressed {step['action']} ({step['label']}) on card {rec['card']} version "
+                  f"{rec['version']} for {name} ({role}), checked at {at}")
+        else:
+            t.log(f"{'' if outcome == 'refused' else 'FAILED '}infinitary cards: {key}: the press of {step['action']} on "
+                  f"card {rec['card']} was {outcome}: {said}")
+        self.tell(key, rec)
 
 
 class InboxReplies(Behavior):
@@ -1893,6 +2204,11 @@ class Notifications(Behavior):
             check = self.check(kind, None, thread, r) if here and t.hears(who, admitted=False) else None
             return True, [f"request {thread}"], check and (
                 lambda: None if f"request-{thread}" in t.load("todos.json", {}) else check())
+        if path == "todos" and mirror_of(todos, thread, bucket, t.project):
+            # On a to-do that mirrors an Infinitary card, or one of its steps (a check): the infinitary-cards bridge reads
+            # the steps itself every run, and comments are not relayed; nothing is relayed or unmonitored.
+            t.log(f"notifications: {kind} on todo {thread}, which mirrors an Infinitary card: not relayed")
+            return True, [], None
         if kind in ("Assignment", "Completion"):  # thread and anchor are the to-do
             what = "todo.assignment_changed" if kind == "Assignment" else "todo.completed"
             tracked = f"request-{thread}" in t.request_keys()
@@ -1906,10 +2222,6 @@ class Notifications(Behavior):
             return True, [], self.check(what, "Todo", thread, r)
         if (r.get("section") == "chats" or path == "chats") and self.watching(bucket, thread, self.held):
             return False, [], None  # a watched chat skipped this run (`watch_held`): the home that reads its project relays it
-        if path == "todos" and mirror_of(todos, thread, bucket, t.project):
-            # A comment on a to-do that mirrors an Infinitary card: the card is answered in Infinitary; nothing is relayed.
-            t.log(f"notifications: {kind} on todo {thread}, which mirrors an Infinitary card: not relayed")
-            return True, [], None
         if not here:
             keys = {k for k, rec in todos.items() if on_thread(rec, thread) and path in ("todos", "cards")
                     and str(rec.get("bucket")) == bucket and not rec.get("completed") and not rec.get("closed")
@@ -2106,8 +2418,10 @@ class Notifications(Behavior):
 
 
 def mirror_of(todos, todo, bucket, project):
-    """True when to-do `todo` in `bucket` is one that mirrors an Infinitary card (todos.json "type": "infinitary-card")."""
-    return any(rec.get("type") == INFINITARY_CARD and rec.get("todo") == todo
+    """True when to-do `todo` in `bucket` is one that mirrors an Infinitary card (todos.json "type": "infinitary-card"),
+    or one of its steps: the bridge reads their checks itself every run."""
+    return any(rec.get("type") == INFINITARY_CARD and (rec.get("todo") == todo
+                                                       or any(s.get("id") == todo for s in rec.get("steps") or []))
                and str(rec.get("bucket") or project) == str(bucket) for rec in todos.values())
 
 

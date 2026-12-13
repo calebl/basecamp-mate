@@ -72,8 +72,8 @@ inbox delivery drops each one into Infinitary's inbox with infinitary-axi (PATH,
 one found on this PATH, recorded as a full path; refused when there is none), with the card
 mirror off and no wake check, and --home is any folder of the owner's for the config and
 state (docs/infinitary.md); --timesheet is refused with it. --infinitary-cards (with --infinitary and --todos) also
-mirrors Infinitary's own decision cards as to-dos assigned to the owner, where decisions go
-("infinitary_cards": {}).
+mirrors Infinitary's own decision cards as to-dos assigned to the owner, where decisions go,
+each button a step the owner checks to press it in Infinitary ("infinitary_cards": {}).
 
 The only Basecamp write is creating a missing regular column, and only with
 --create-missing-columns.
@@ -868,7 +868,8 @@ def cli(argv, **kw):
                          "folder for the config and state (docs/infinitary.md)")
     ap.add_argument("--infinitary-cards", action="store_true",
                     help="with --infinitary and --todos: mirror Infinitary's own decision cards (the first mate's) as "
-                         "to-dos assigned to the owner, completed when the card closes; nothing is pressed from Basecamp")
+                         "to-dos assigned to the owner, each button a step: the owner checking one presses it in "
+                         "Infinitary; completed when the card closes")
     ap.add_argument("--listen", action="store_true", help=argparse.SUPPRESS)  # retired: notifications replaced it
     ap.add_argument("--pings", action="store_true",
                     help="relay the owner's Pings (direct messages) to the --login; the agent answers with sync.py reply")

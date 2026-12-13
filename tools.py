@@ -70,6 +70,9 @@ INFINITARY_CARD = "infinitary-card"
 INFINITARY_CARD_KEY = INFINITARY_CARD + "-"
 CARD_ID = re.compile(r"card-[A-Za-z0-9][A-Za-z0-9._-]*")
 NO_CARD = re.compile(r"^error: No card (\S+)\s*$", re.M)
+# A card button's id (not-now, allow-once:d38d...) and a card version (<uuid>/<uuid>), as `card show` prints them.
+ACTION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9:._-]*")
+VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9/:._-]*")
 
 # Logged once when a request's to-do, card or step refetch answers not_found: final for that record, never retried.
 NOT_FOUND = "not found (deleted, or out of this login's reach)"
@@ -3001,7 +3004,7 @@ class Tools:
             args.append(f"--description={description.strip()}")
         data = self.bc(*args, project=bucket) or {}
         rec = {"type": INFINITARY_CARD, "todo": data["id"], "title": title, "url": data.get("app_url"), "card": card["id"],
-               "card_kind": kind, "version": card.get("version"), "created": now_iso(),
+               "card_kind": kind, "version": card.get("version"), "described": card.get("version"), "created": now_iso(),
                **({"bucket": int(bucket)} if bucket != str(self.project) else {})}
         with self.locked("todos.json"):
             state = self.load("todos.json", {})
@@ -3071,6 +3074,137 @@ class Tools:
         self.close_mirror(key, "card closed", completed=True)
         self.log(f"{name}: card {rec['card']} closed in Infinitary; completed todo {rec['todo']}")
         return "card closed"
+
+    def mirror_set(self, key, **fields):
+        """Set `fields` on Infinitary card mirror `key`'s todos.json record under the lock (a None value removes the
+        field), and return the record as saved. Local state only; a dry run changes nothing."""
+        with self.locked("todos.json"):
+            state = self.load("todos.json", {})
+            rec = state[key]
+            if not self.dry:
+                for k, v in fields.items():
+                    if v is None:
+                        rec.pop(k, None)
+                    else:
+                        rec[k] = v
+                self.save_json("todos.json", state)
+            return dict(rec)
+
+    def mirror_steps(self, rec):
+        """{str(step id): step} for the steps Basecamp lists now on the to-do Infinitary card mirror `rec` made (read by
+        its stored id), or None when Basecamp answers not_found for that to-do, which is about it alone. Any other
+        failure raises."""
+        errors = self.errors
+        try:
+            return self.live_subtasks(rec["todo"], rec.get("bucket"))
+        except BasecampError as e:
+            if e.code != "not_found":
+                raise
+            self.errors = errors
+            return None
+
+    def step_checked(self, rec, sid):
+        """Who last checked step `sid` of Infinitary card mirror `rec`, and when, by Basecamp's own events: the last
+        "completed" event's (creator, created_at), or None when the step's last completing event is not a check. A
+        failed read raises."""
+        bucket = rec.get("bucket") or self.project
+        events = self.bc("api", "get", f"/buckets/{bucket}/recordings/{sid}/events.json", project=rec.get("bucket")) or []
+        last = max((e for e in events if e.get("action") in ("completed", "uncompleted") and e.get("created_at")),
+                   key=lambda e: parse_time(e["created_at"]), default=None)
+        if not last or last.get("action") != "completed":
+            return None
+        return last.get("creator") or {}, last["created_at"]
+
+    def add_mirror_step(self, key, rec, action, label, version):
+        """Add a step (a native subtask titled `label`, assigned to the captain) for Infinitary card button `action` of
+        card version `version` to the to-do mirror `key` made, and record it in todos.json as soon as Basecamp answers,
+        with Basecamp's own created_at for it. Returns the step's record."""
+        sub = self.bc("subtasks", "create", str(rec["todo"]), label, "--assignees", str(self.captain),
+                      project=rec.get("bucket")) or {}
+        step = {"id": sub["id"], "action": action, "label": label, "version": version, "created_at": sub.get("created_at")}
+        with self.locked("todos.json"):
+            state = self.load("todos.json", {})
+            state[key].setdefault("steps", []).append(step)
+            self.save_json("todos.json", state)
+        self.log(f"infinitary cards: {key}: step {sub['id']} for button {action} ({label})")
+        return self.step_time(key, rec, step)
+
+    def step_time(self, key, rec, step):
+        """Step `step` of mirror `key` with Basecamp's created_at for it, read back (`subtasks show`) and recorded when
+        it has none yet: the time it was made, by Basecamp's clock, that a check on it is judged against. Raises when
+        Basecamp shows none."""
+        if step.get("created_at"):
+            return step
+        shown = self.bc("subtasks", "show", str(step["id"]), project=rec.get("bucket")) or {}
+        if not shown.get("created_at"):
+            raise RuntimeError(f"basecamp shows no created_at for step {step['id']}")
+        with self.locked("todos.json"):
+            state = self.load("todos.json", {})
+            for s in state[key].get("steps") or []:
+                if s["id"] == step["id"]:
+                    s["created_at"] = shown["created_at"]
+            self.save_json("todos.json", state)
+        return dict(step, created_at=shown["created_at"])
+
+    def step_call(self, rec, verb, sid, *more):
+        """`subtasks <verb> <sid>` on a step of Infinitary card mirror `rec`, by its stored id. True when done, False when
+        Basecamp answers not_found for that step, which is about that step alone. Any other failure raises."""
+        errors = self.errors
+        try:
+            self.bc("subtasks", verb, str(sid), *more, project=rec.get("bucket"))
+        except BasecampError as e:
+            if e.code != "not_found":
+                raise
+            self.errors = errors
+            return False
+        return True
+
+    def uncheck_step(self, rec, sid):
+        """Uncheck step `sid` of Infinitary card mirror `rec`, by its stored id (see step_call)."""
+        return self.step_call(rec, "uncomplete", sid)
+
+    def delete_step(self, rec, sid):
+        """Delete step `sid` of Infinitary card mirror `rec`, by its stored id: a step the bridge made for a version of
+        the card that is gone (see step_call)."""
+        return self.step_call(rec, "delete", sid, "--force")
+
+    def mirror_comment(self, rec, text):
+        """Comment `text` (Markdown) on the to-do Infinitary card mirror `rec` made, by its stored id."""
+        return self.bc("comments", "create", str(rec["todo"]), "-", input=text, project=rec.get("bucket")) or {}
+
+    def redescribe_mirror(self, rec, title, description):
+        """Set the title and description of the to-do Infinitary card mirror `rec` made, by its stored id."""
+        if title.startswith("-"):
+            raise ValueError("a to-do title cannot start with '-'")
+        self.bc("todos", "update", str(rec["todo"]), "--title", title, f"--description={description.strip()}",
+                project=rec.get("bucket"))
+
+    def infinitary_act(self, axi, card, action, version):
+        """Press button `action` of Infinitary card `card`, as version `version` of it shows it:
+        `infinitary-axi card act <card> <action> --version <version> --json`. The only place a card is ever changed;
+        only the timer's infinitary-cards bridge calls it, after recording the press. Returns (outcome, what it said):
+        "pressed" (it exited 0), "refused" (Infinitary refused it: REFUSED, as for a version that changed or a card that
+        is gone), "failed" (it did not run, or failed some other way) or "unknown" (it did not finish in time, so the
+        press may have gone through). A dry run presses nothing."""
+        if not CARD_ID.fullmatch(str(card)):
+            raise ValueError(f"{card!r} is not an Infinitary card id")
+        if not ACTION_ID.fullmatch(str(action)) or not VERSION.fullmatch(str(version or "")):
+            raise ValueError(f"card {card}: {action!r} or {version!r} is not a button id and version")
+        if self.dry:
+            return "dry", ""
+        try:
+            r = self.run([axi, "card", "act", card, action, "--version", version, "--json"], capture_output=True,
+                         text=True, timeout=60)
+        except subprocess.TimeoutExpired as e:
+            return "unknown", f"TimeoutExpired: {e}"
+        except OSError as e:
+            return "failed", f"{type(e).__name__}: {e}"
+        said = ((r.stdout or "") + (r.stderr or "")).strip()[:300]
+        if r.returncode == 0:
+            return "pressed", said
+        if re.search(r"^code: REFUSED\s*$", said, re.M):
+            return "refused", said
+        return "failed", said
 
     def timing(self, todo):
         """When scheduled request `todo` is done by default: {"when": "ask" | "due" | "before", "list": its list (or
@@ -3901,6 +4035,13 @@ def local_time(at, zone):
 
 def now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_time(at):
+    """ISO time `at` (Basecamp's, "Z" or an offset) as an aware datetime (UTC when it names no zone); raises ValueError
+    when unreadable."""
+    when = datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
 def history(at, since, slack=60):

@@ -188,18 +188,35 @@ hand:
   (`card-secrets-use-…`, which asks for your fingerprint or password), and any card whose
   buttons are a **sign-in**. Every card left out is logged once in `sync.log`, with why.
 - **The to-do.** Its title is the card's, after "Infinitary:". Its description is the card's
-  whole text, who it is from, how long its thread is, its questions and its buttons (the
-  recommended one marked), and that you answer it in Infinitary. It goes where decisions go
-  (`todos`), or to the `"list"` (and `"project"`) you give `infinitary_cards`, for example a
-  place only you can see: a card's text can name file paths, hosts and task details.
-- **Answering.** For now you answer the card in Infinitary. basecamp-mate presses no button
-  from Basecamp. Your comments on the to-do aren't relayed to the first mate, and the
-  to-do has no steps. It only reads cards: `infinitary-axi card list`, then
-  `card show --full` once for each new card.
+  whole text, who it is from, how long its thread is, its questions, and how to answer it.
+  It goes where decisions go (`todos`), or to the `"list"` (and `"project"`) you give
+  `infinitary_cards`, for example a place only you can see: a card's text can name file
+  paths, hosts and task details.
+- **Its buttons are steps.** Each of the card's buttons is a step on the to-do, assigned to
+  you, the recommended one marked. Check one, and within a minute basecamp-mate presses that
+  button in Infinitary (`infinitary-axi card act`) and comments that it did. Left out as
+  steps: the first mate's "I'll answer in the message box" (answer in words in Infinitary),
+  and "Always allow", a standing permission, unless you set `"always_allow": true`. A card
+  that asks questions gets no steps: answer it in Infinitary.
+- **Who may press.** Only your check counts by default. With `"deciders": "operators"`, an
+  operator's does too. Anyone else's check is unchecked, with a comment, and presses
+  nothing. If several steps are checked, the earliest check wins and the others are
+  unchecked. Each version of a card is pressed at most once. basecamp-mate records the press
+  before making it, so if a run stops in between, it never presses again: it unchecks the step
+  and comments that the press may not have gone through. A press Infinitary refuses or that
+  fails is a comment and an unchecked step too.
+- **When the card changes** in Infinitary (a new version), the to-do's text is redrawn, a
+  comment says what changed, and its old steps are replaced with new ones. A step checked on
+  the old version is never pressed. Every check is judged by Basecamp's own times, against
+  when that version's steps were made.
+- Your comments on the to-do aren't relayed to the first mate. In Infinitary, basecamp-mate
+  reads cards with `infinitary-axi card list` and `card show --full`, and presses with
+  `card act`. It never replies to or closes a card.
 - **When the card closes** in Infinitary, the next run comments on the to-do and completes
   it, by the to-do id it stored. A card counts as closed only when it is missing from a whole
   card list (its count is "N of N") and `card show` answers that Infinitary has no such
-  card. A list that holds only some of the open cards completes nothing.
+  card. A list that holds only some of the open cards completes nothing. When basecamp-mate
+  pressed it, the comment names the button and who checked it.
 - **When you close the to-do** (complete, trash or archive it) or Basecamp no longer finds it,
   only that card's mirror stops, within 5 minutes. Nothing is pressed, the card stays open in
   Infinitary, and it isn't mirrored again. Other mirrors carry on.
@@ -217,7 +234,7 @@ either by card or by to-do, not both, so you aren't asked twice.
 - The **card mirror** (the backlog as cards) and its side files, and **timesheets**: the config
   refuses them with the Infinitary target.
 - **Guided setup** (`basecamp-mate setup`) is for firstmate homes. Use `basecamp-mate init --infinitary`.
-- **Pressing an Infinitary card's buttons from Basecamp.** Its mirror is answered in
-  Infinitary (see above). Infinitary's task board is not a card table.
+- **Answering a card in words from Basecamp.** A comment on its mirror isn't sent to the
+  card's thread; answer it in Infinitary. Infinitary's task board is not a card table.
 - **Panels**: an Infinitary panel can show Basecamp items, but it can't wake the first mate or
   carry its replies, so basecamp-mate doesn't use one.

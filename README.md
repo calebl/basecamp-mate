@@ -55,7 +55,8 @@ how the agent is told to behave, which you change by asking it.
 - Relaying chat lines, Pings, to-dos assigned to the agent and check-in questions as they
   come due, each only when its config key is on.
 - Release announcements, the backlog card mirror, timesheet posting and backups, each
-  opt-in; with Infinitary, its own decision cards as to-dos assigned to you, also opt-in.
+  opt-in; with Infinitary, its own decision cards as to-dos assigned to you, whose steps
+  press the card's buttons, also opt-in.
 
 **Default agent behavior** (`prompts/base.md`, `prompts/defaults.md` copied into the home,
 and `skills/basecamp-sync/SKILL.md`; change it by asking the agent):

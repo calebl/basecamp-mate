@@ -230,7 +230,19 @@ once, a dry run, a firstmate home switching over, the config's refusals, the ses
 for each cause and its clearing, `init --infinitary` (the full path recorded, no wake check,
 refusals) and `doctor`'s Infinitary checks (one read, each problem's fix, the MCP line).
 `tests/test_infinitary_cards.py` covers the Infinitary card mirror with `infinitary-axi`
-stubbed to answer only `card list` and `card show` (any other card command fails the test):
+stubbed to answer `card list` and `card show` and to record `card act` without running
+anything (`card reply` or `card close` fails the test). Pressing: the buttons as steps
+assigned to the captain (never "I'll answer in the message box", "Always allow" only when
+configured, none on a card with questions), the captain's check pressing the stored version's
+button once and a repeated run never pressing again, a participant's or stranger's check
+undone with a comment, an operator pressing only with `"deciders": "operators"` and the
+agent's own check ignored, the earliest of several checks winning, a check timed before its
+version's steps pressing nothing whatever the reader's clock, a run stopping between the
+recorded press and `card act` never pressing again, a refused or failed press as a comment
+and an unchecked step, a redrawn card's steps replaced and never pressed with its old
+version, the captain completing the to-do pressing nothing, a not_found on one mirror's
+steps, a dry run, a step check's notification handled, a mirror made before pressing redrawn
+with steps, a failed step retried, and no MCP action reaching `card act`. The mirror:
 a first mate card mirrored once as a to-do assigned to the captain (its text, buttons and
 questions, shown once), the real secrets card and an unnamed type never mirrored and logged
 once, a sign-in card left out, named types, its own list or project, the cap of 20, a failed

@@ -22,7 +22,7 @@ expired sign-in is renewed the way each sync run renews it.
 import argparse, calendar, json, os, re, shlex, shutil, subprocess, sys, time
 
 import init_home, runs
-from behaviors import CARDS_STATE, COLUMNS, DEFAULT_CARD_TYPES, holds_secret, inbox_target
+from behaviors import CARDS_STATE, COLUMNS, DEFAULT_CARD_TYPES, WHO_MAY, holds_secret, inbox_target
 from init_home import CHECK, CHECK_ID, CHECK_INBOX, unit_name
 from setup_home import MIN_BASECAMP, Basecamp, INSTALL_CLI, cli_version, default_home
 
@@ -455,8 +455,9 @@ class Doctor:
             self.bad(f"Infinitary's cards have not been read since {down.get('since')}: {down.get('error')}",
                      "Fix: fix what the checks above say; every sync run reads the cards again.")
         else:
-            self.ok(f"Infinitary's own cards ({', '.join(map(str, types))}) are mirrored as Basecamp to-dos; secrets "
-                    "and sign-in cards never are")
+            who = WHO_MAY.get(opts.get("deciders", "captain") if isinstance(opts, dict) else "captain", "the captain")
+            self.ok(f"Infinitary's own cards ({', '.join(map(str, types))}) are mirrored as Basecamp to-dos; {who}'s "
+                    "check of a step presses that button; secrets and sign-in cards never are mirrored")
 
     def main(self, home=None, config=None):
         self.out("basecamp-mate doctor")
