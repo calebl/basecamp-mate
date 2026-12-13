@@ -18,7 +18,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from tools import (ACTION_ID, AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, NOT_FOUND, THREADS, VERSION, CardGone,
-                   InfinitaryDown, history, item_recording, now_iso, parse_reading, parse_time, recording_type)
+                   InfinitaryDown, history, item_recording, now_iso, parse_reading, parse_time, plain_lines,
+                   recording_type, thread_count)
 
 COLUMNS = ("Triage", "Not now", "Figuring it out", "In progress", "Ready for QA", "Done")
 SLOW, SWEEP, DAY = 300, 3600, 86400  # seconds: the card mirror's, releases' and check-ins' cadence; the hourly repair sweep's; the backup's
@@ -800,6 +801,30 @@ ALWAYS_ALLOW = "allow-always"  # "Always allow": a standing permission, offered 
 # Whose check of a mirror's step presses its button, by the config's "deciders": the roles, and how a note names them.
 DECIDERS = {"captain": ("captain",), "operators": AUTHORITY}
 WHO_MAY = {"captain": "the captain", "operators": "the captain or an operator"}
+SENT = "Sent to card ✅"  # the boost on a comment sent to its card's thread
+# Who wrote a reply in a card's thread (`card thread` "who"), as a comment bringing it back names them. The captain's own
+# replies there (theirs in Infinitary, and every comment basecamp-mate sent for them) never come back.
+WROTE = {"firstmate": "Your first mate", "crewmate": "A crewmate", "host": "Infinitary"}
+
+
+def reply_note(outcome, name, said_):
+    """The comment that says a comment by `name` did not reach its card's thread (`outcome` of infinitary_reply)."""
+    return {
+        "refused": f"Infinitary refused {name}'s comment for the card's thread, so it was not sent ({said_[:200]}). The card "
+                   "may have closed; otherwise say it in Infinitary.",
+        "failed": f"basecamp-mate could not send {name}'s comment to the card's thread in Infinitary ({said_[:200]}). Say it "
+                  "in Infinitary.",
+        "unknown": f"{name}'s comment may not have reached the card's thread in Infinitary. Check the card there.",
+    }[outcome]
+
+
+def back_note(reply, local):
+    """The comment that brings reply `reply` (from `card thread`) back from the card's thread; `local` puts its time in
+    the people's zone."""
+    who = str(reply.get("who") or "")
+    name = WROTE.get(who.casefold(), who.capitalize() or "Someone")
+    at = f" ({local(reply['at'])})" if reply.get("at") else ""
+    return f"{name} replied in the card's thread in Infinitary{at}:\n\n{str(reply.get('text') or '').strip()}"
 
 
 def card_type(cid):
@@ -827,10 +852,28 @@ def card_title(card):
     return "Infinitary: " + re.sub(r"\s+", " ", str(card.get("title") or card["id"])).strip()
 
 
+def button_name(a):
+    """Card button `a`'s label, as one line."""
+    return re.sub(r"\s+", " ", str(a.get("label") or "")).strip().lstrip("-").strip() or str(a.get("id"))
+
+
 def button_label(a):
-    """Card button `a`'s label, as one line, with "(recommended)" after the recommended one."""
-    label = re.sub(r"\s+", " ", str(a.get("label") or "")).strip().lstrip("-").strip() or str(a.get("id"))
-    return label + (" (recommended)" if a.get("recommended") else "")
+    """Card button `a`'s label, as one line, with "(recommended)" after the recommended one: its step's title."""
+    return button_name(a) + (" (recommended)" if a.get("recommended") else "")
+
+
+def said(text):
+    """Text as a comment's words are compared with a button's label: trimmed, its spaces collapsed, case folded."""
+    return re.sub(r"\s+", " ", str(text or "")).strip().casefold()
+
+
+def named_button(text, card):
+    """The one button of `card` that comment text `text` names, its whole text (trimmed, case-insensitive) being exactly
+    that button's label or its step's title; None when it names none, or more than one. Never a fuzzy match."""
+    words = said(text)
+    named = [a for a in card.get("actions") or [] if isinstance(a, dict) and a.get("label")
+             and words in (said(button_name(a)), said(button_label(a)))]
+    return named[0] if len(named) == 1 else None
 
 
 def offered(card, always_allow=False):
@@ -865,16 +908,22 @@ def card_description(card, steps=(), deciders="captain"):
                       json.dumps(q, ensure_ascii=False)) for q in card.get("questions") or []]
     if questions:
         out += ["", "Its questions:"] + [f"- {q}" for q in questions]
+    words = ("comment here: the captain's or an operator's comment is sent to the card's thread in Infinitary, and new "
+             "replies there come back here as comments.")
     if steps:
+        example = next((button_name(a) for a in card.get("actions") or [] if isinstance(a, dict)
+                        and str(a.get("id")) == steps[0][0]), steps[0][1])
         out += ["", f"To answer, check one of its steps: basecamp-mate presses that button in Infinitary within a minute. "
-                    f"Only {WHO_MAY[deciders]}'s check counts; anyone else's is undone. To answer in words, answer it in "
-                    "Infinitary."]
+                    f"A comment that is exactly a step's button name (for example “{example}”) presses it too. Only "
+                    f"{WHO_MAY[deciders]}'s check or comment counts; anyone else's is undone. To answer in words, "
+                    + words]
         return "\n".join(out)
     buttons = [button_label(a) for a in card.get("actions") or [] if isinstance(a, dict) and a.get("label")]
     if buttons:
         out += ["", "Its buttons:"] + [f"- {b}" for b in buttons]
-    out += ["", ("It asks questions, so answer" if questions else "Answer") + " it in Infinitary: basecamp-mate presses "
-                "nothing for this card from Basecamp, and completes this to-do once the card closes there."]
+    out += ["", ("It asks questions, so answer" if questions else "Answer") + " it in Infinitary, or " + words
+            + " basecamp-mate presses nothing for this card from Basecamp, and completes this to-do once the card "
+              "closes there."]
     return "\n".join(out)
 
 
@@ -912,8 +961,18 @@ def closed_note(rec):
 
 
 def press_note(p):
-    """The comment that says how press `p` (a mirror's "press") went; its step is unchecked unless it was pressed."""
+    """The comment that says how press `p` (a mirror's "press") went; its step is unchecked unless it was pressed. A
+    press a comment asked for ("comment") checked no step: its step is checked once pressed, and nothing to uncheck."""
     label = p.get("label")
+    if p.get("comment"):
+        return {
+            "pressed": f"Pressed “{label}” in Infinitary, as {p.get('name')} asked in a comment.",
+            "refused": f"Infinitary refused the press of “{label}”, so nothing was pressed. The card may have changed or "
+                       "closed: if it changed, this to-do gets new steps; otherwise answer it in Infinitary.",
+            "failed": f"basecamp-mate could not press “{label}” in Infinitary, so nothing was pressed. Answer the card in "
+                      "Infinitary.",
+            "unknown": f"The press of “{label}” may not have gone through. Check the card in Infinitary.",
+        }[p["state"]]
     return {
         "pressed": f"Pressed “{label}” in Infinitary, as {p.get('name')} checked it.",
         "refused": f"Infinitary refused the press of “{label}”, so nothing was pressed and the step was unchecked. The "
@@ -953,6 +1012,18 @@ class InfinitaryCards(Behavior):
     unchecked step. When the card's version changes (a redraw), the to-do's text is redrawn,
     a comment says what changed, the old steps are deleted by their stored ids and new ones
     made, so every check belongs to exactly one version.
+
+    Every run each open mirror's new comments are read too (by a comment cursor; the agent's
+    own are skipped). A comment whose whole text, trimmed and case-insensitive, is exactly one
+    button's label (or its step's title) is a press like a check of that step, through the same
+    authority and time checks and the same once-per-version press; its step is checked once
+    pressed. A comment naming a button that is no step presses and sends nothing; any other
+    comment, or every comment on a card without steps, is sent to the card's thread with
+    `infinitary-axi card reply` when the captain or an operator wrote it, and boosted once
+    sent. Comments are recorded as being answered before any is acted on, so a run that stops
+    part way never sends one twice. New replies in the card's thread (read with `card thread`
+    when `card show` counts more, and only when whole) come back as comments, except the
+    captain's own, which include every comment the bridge sent.
 
     A mirrored card missing from a whole card list (its "count" "N of N") is
     shown once more; only Infinitary's own "No card" answer closes it, and its to-do is then
@@ -1183,22 +1254,62 @@ class InfinitaryCards(Behavior):
             rec = t.mirror_set(key, press=press)
         if press and not press.get("told"):
             rec = self.tell(key, dict(rec, press=press))
+        rec = self.bring_back(key, rec, full)
         if full.get("version") != rec.get("version") or rec.get("drawn") != rec.get("version"):
             self.draw(key, rec, full)
             return
-        self.read_checks(key, rec)
+        self.read_checks(key, rec, full)
 
     def tell(self, key, rec):
-        """Say on the mirror's to-do how its press went (press_note) and, unless it was pressed, uncheck its step by the
-        stored id; then mark the press told. Returns the record."""
+        """Say on the mirror's to-do how its press went (press_note) and keep its step in line: a checked step's press
+        that did not go through unchecks it, and a comment's press that did checks its step, by the stored id; then mark
+        the press told. Returns the record."""
         t, p = self.t, rec["press"]
         if t.dry:
             t.log(f"dry infinitary cards: {key}: comment that the press of {p.get('action')} was {p['state']}")
             return rec
-        if p["state"] != "pressed":
+        if p.get("comment"):
+            if p["state"] == "pressed":
+                t.check_step(rec, p["step"])
+        elif p["state"] != "pressed":
             t.uncheck_step(rec, p["step"])
         t.mirror_comment(rec, press_note(p))
         return t.mirror_set(key, press=dict(p, told=True))
+
+    def bring_back(self, key, rec, full):
+        """Post each new reply in the card's thread as a comment on mirror `key`'s to-do (by the agent's login), oldest
+        first, except the captain's own (theirs in Infinitary, and the comments basecamp-mate sent for them). The thread
+        is read (`card thread`) only when `card show` counts more replies than "thread_seen", and only a whole thread
+        (its count "N of N") is used. A mirror that has no "thread_seen" yet learns it without posting. Each reply is
+        recorded once posted, so a failure posts it next run. Returns the record."""
+        t = self.t
+        seen, count = rec.get("thread_seen"), thread_count(full.get("thread"))
+        if seen is not None and count is not None and count <= seen:
+            return rec
+        replies, complete = t.infinitary_thread(self.axi, rec["card"])
+        if not complete:
+            if not rec.get("thread_cut_short"):
+                t.log(f"infinitary cards: {key}: card {rec['card']}'s thread holds only some of its replies, so none is "
+                      "brought back while it does")
+                rec = t.mirror_set(key, thread_cut_short=True)
+            return rec
+        if rec.get("thread_cut_short"):
+            rec = t.mirror_set(key, thread_cut_short=None)
+        if seen is None or len(replies) < seen:
+            t.log(f"infinitary cards: {key}: card {rec['card']}'s thread has {len(replies)} replies; only later ones are "
+                  "brought back" + ("" if seen is None else f" (it had {seen})"))
+            return t.mirror_set(key, thread_seen=len(replies))
+        for n in range(seen, len(replies)):
+            r = replies[n]
+            if str(r.get("who") or "").casefold() != "captain":
+                if t.dry:
+                    t.log(f"dry infinitary cards: {key}: bring back reply {n + 1} of card {rec['card']}'s thread")
+                    continue
+                t.mirror_comment(rec, back_note(r, t.local_time))
+                t.log(f"infinitary cards: {key}: brought back reply {n + 1} ({r.get('who')}) of card {rec['card']}'s "
+                      "thread")
+            rec = t.mirror_set(key, thread_seen=n + 1)
+        return rec
 
     def draw(self, key, rec, full):
         """Bring mirror `key`'s to-do in line with card version `full`: when the version changed (a redraw), one comment
@@ -1234,76 +1345,219 @@ class InfinitaryCards(Behavior):
         since = min((s["created_at"] for s in made), key=parse_time, default=None)
         t.mirror_set(key, drawn=version, version_since=since, seen=card_seen(full))
 
-    def read_checks(self, key, rec):
-        """Read the current version's steps of mirror `key` (one `subtasks list`, then a checked step's events) and judge
-        each check by Basecamp's own times: the agent's own is unchecked; one before version_since, or by someone who may
-        not decide, is unchecked with a comment; of the rest the earliest is pressed and the others unchecked with a
-        comment. Nothing is read once this version was pressed."""
+    def read_checks(self, key, rec, full):
+        """Read what answers mirror `key`'s card (`full`, the version its steps were made for): the new comments on its
+        to-do (read_comments) and, until this version was pressed, its checked steps (one `subtasks list`, then a
+        checked step's events).
+
+        A comment whose whole text names exactly one of the card's buttons (named_button) is a press, judged exactly
+        like a check of that button's step; one naming a button that is no step (the first mate's "I'll answer in the
+        message box", "Always allow" without "always_allow") presses and sends nothing. On a card without steps (one with
+        questions), and for every other comment, the captain's or an operator's words are sent to the card's thread
+        (send). Every check and every comment that names a button is judged by Basecamp's own times: the agent's own
+        check is unchecked; one before version_since, or by someone who may not decide, is undone with a comment; of the
+        rest the earliest is pressed and the others undone with a comment. Nothing presses once this version was
+        pressed."""
         t, version = self.t, rec.get("version")
         press = rec.get("press")
-        if press and press.get("version") == version:
-            return  # at most one press per version
+        pressed = bool(press and press.get("version") == version)  # at most one press per version
         mine = [s for s in rec.get("steps") or [] if s.get("version") == version]
-        if not mine or not rec.get("version_since"):
+        steps = bool(mine and rec.get("version_since"))
+        words = self.read_comments(key, rec)
+        if words is None:
             return
-        live = t.mirror_steps(rec)
-        if live is None:
-            t.log(f"infinitary cards: {key}: todo {rec['todo']} {NOT_FOUND}; the mirror closes and nothing is pressed "
-                  f"(card {rec['card']} stays open in Infinitary)")
-            t.close_mirror(key, "todo not_found")
+        checks, replies = [], []
+        for c in words:
+            a = named_button(c["text"], full) if steps else None
+            step = None if a is None else next((s for s in mine if s["action"] == str(a.get("id"))), None)
+            if a is None:
+                replies.append(c)
+            elif step is None:
+                self.unanswered(key, rec, c, f"“{button_name(a)}” is not pressed from Basecamp, so {c['name']}'s comment "
+                                             "pressed nothing and was not sent. "
+                                + ("To answer in words, comment them: they go to the card's thread."
+                                   if str(a.get("id")) == ANSWER else "Choose it in Infinitary."))
+            elif pressed:
+                self.unanswered(key, rec, c, f"This version of the card already had its one press (“{press.get('label')}”), "
+                                             f"so {c['name']}'s comment “{c['text']}” pressed nothing.")
+            elif c["when"] is None:
+                self.unanswered(key, rec, c, f"Basecamp shows no time for {c['name']}'s comment “{c['text']}”, so it pressed "
+                                             "nothing. Check its step instead.")
+            else:
+                checks.append((c["when"], 1, c["id"], step, c["who"], c["at"], c))
+        for c in replies:
+            self.send(key, rec, c)
+        if steps and not pressed:
+            live = t.mirror_steps(rec)
+            if live is None:
+                t.log(f"infinitary cards: {key}: todo {rec['todo']} {NOT_FOUND}; the mirror closes and nothing is pressed "
+                      f"(card {rec['card']} stays open in Infinitary)")
+                t.close_mirror(key, "todo not_found")
+                return
+            for n, s in enumerate(mine):
+                if not (live.get(str(s["id"])) or {}).get("completed"):
+                    continue
+                try:
+                    got = t.step_checked(rec, s["id"])
+                except RuntimeError as e:
+                    t.log(f"infinitary cards: {key}: step {s['id']}: its events could not be read, trying again next run: "
+                          f"{e}")
+                    continue
+                if got is not None:
+                    checks.append((parse_time(got[1]), 0, n, s, got[0], got[1], None))
+        if not checks:
             return
-        checks = []
-        for n, s in enumerate(mine):
-            if not (live.get(str(s["id"])) or {}).get("completed"):
-                continue
-            try:
-                got = t.step_checked(rec, s["id"])
-            except RuntimeError as e:
-                t.log(f"infinitary cards: {key}: step {s['id']}: its events could not be read, trying again next run: {e}")
-                continue
-            if got is not None:
-                checks.append((parse_time(got[1]), n, s, got[0], got[1]))
         since, allowed = parse_time(rec["version_since"]), []
         me = t.acting_id()
-        for when, _, s, who, at in sorted(checks, key=lambda c: c[:2]):
+        for when, _, _, s, who, at, c in sorted(checks, key=lambda x: x[:3]):
             name = who.get("name") or f"person {who.get('id')}"
-            if who.get("id") is not None and who.get("id") == me:
+            what = f"comment “{c['text']}”" if c else f"check of “{s['label']}”"
+            if c is None and who.get("id") is not None and who.get("id") == me:
                 t.log(f"infinitary cards: {key}: step {s['id']} was checked by the agent's own login: not an answer, "
                       "unchecked")
                 if not t.dry:
                     t.uncheck_step(rec, s["id"])
                 continue
             if when < since:
-                self.undo(key, rec, s, f"{name} checked “{s['label']}” at {at}, before this version of the card's steps "
-                                       "were made, so nothing was pressed and the check was undone.")
+                self.undo(key, rec, s, f"{name} wrote “{c['text']}” at {at}, before this version of the card's steps were "
+                                       "made, so nothing was pressed." if c else
+                                       f"{name} checked “{s['label']}” at {at}, before this version of the card's steps "
+                                       "were made, so nothing was pressed and the check was undone.", c)
                 continue
-            role = t.role(who, admitted=False, bucket=rec.get("bucket"))
+            role = t.role(who, admitted=c is not None, bucket=rec.get("bucket"))
             if role not in DECIDERS[self.deciders]:
                 self.undo(key, rec, s, f"Only {WHO_MAY[self.deciders]} can answer this card from Basecamp, so {name}'s "
-                                       f"check of “{s['label']}” was undone and nothing was pressed in Infinitary.")
+                                       + (f"{what} pressed nothing in Infinitary." if c else
+                                          f"{what} was undone and nothing was pressed in Infinitary."), c)
                 continue
-            allowed.append((s, who, name, role, at))
+            allowed.append((s, who, name, role, at, c))
         if not allowed:
             return
-        (s, who, name, role, at), rest = allowed[0], allowed[1:]
-        self.press(key, rec, s, who, name, role, at)
-        for s2, _, name2, _, _ in rest:
-            self.undo(key, rec, s2, f"{name} checked “{s['label']}” first, so that is the answer pressed; {name2}'s check "
-                                    f"of “{s2['label']}” was undone.")
+        (s, who, name, role, at, c), rest = allowed[0], allowed[1:]
+        self.press(key, rec, s, who, name, role, at, c)
+        did = f"asked for “{s['label']}” in a comment" if c else f"checked “{s['label']}”"
+        for s2, _, name2, _, _, c2 in rest:
+            self.undo(key, rec, s2, f"{name} {did} first, so that is the answer pressed; {name2}'s "
+                                    + (f"comment “{c2['text']}” pressed nothing." if c2 else
+                                       f"check of “{s2['label']}” was undone."), c2)
 
-    def undo(self, key, rec, step, note):
-        """Uncheck `step` of mirror `key` by its stored id and comment `note` on its to-do; logged. A dry run logs only."""
+    def read_comments(self, key, rec):
+        """The new comments on mirror `key`'s to-do by anyone but the agent's login, oldest first, each {"id", "text",
+        "who", "name", "role", "at", "when"} (`at` Basecamp's created_at, `when` it parsed, or None); [] when there are
+        none, or when the agent's login is not known this run (its own comments could not be told apart); None when
+        Basecamp answers not_found for the to-do, which closes that mirror alone.
+
+        The comment cursor moves past them, and they are recorded as being answered ("answering"), before any is acted
+        on, so a run that stops part way never sends or presses one twice: the next run comments that it may not have
+        reached the card (a press it recorded says so itself). A mirror made before comments were read (no
+        "comment_cursor") starts after its newest comment, sending none of those."""
         t = self.t
+        me = t.acting_id()
+        if me in (None, "retry"):
+            return []
+        if rec.get("answering"):
+            for a in rec["answering"]:
+                if a["id"] == (rec.get("press") or {}).get("comment"):
+                    continue  # its press was recorded: tend_one says how that went
+                t.log(f"FAILED infinitary cards: {key}: a run stopped while handling comment {a['id']} by {a['name']}; "
+                      "it is never sent or pressed again")
+                if not t.dry:
+                    t.mirror_comment(rec, f"basecamp-mate stopped while handling {a['name']}'s comment, so it may not have "
+                                          "reached the card in Infinitary. Check the card there.")
+            rec = t.mirror_set(key, answering=None)
+        comments = t.mirror_comments(rec)
+        if comments is None:
+            t.log(f"infinitary cards: {key}: todo {rec['todo']} {NOT_FOUND}; the mirror closes and nothing is pressed or "
+                  f"sent (card {rec['card']} stays open in Infinitary)")
+            t.close_mirror(key, "todo not_found")
+            return None
+        cursor = rec.get("comment_cursor")
+        if cursor is None:
+            t.log(f"infinitary cards: {key}: comments on todo {rec['todo']} are read from now on; the {len(comments)} "
+                  "already there are not sent")
+            t.mirror_set(key, comment_cursor=max((c.get("id") or 0 for c in comments), default=0))
+            return []
+        new, last = [], cursor
+        for c in sorted(comments, key=lambda c: c.get("id") or 0):
+            cid = c.get("id") or 0
+            if cid <= cursor:
+                continue
+            last = max(last, cid)
+            who = c.get("creator") or {}
+            if who.get("id") == me:
+                continue  # the bridge's own comments, and the replies it brought back
+            text = plain_lines(c.get("content"))
+            if not text:
+                t.log(f"infinitary cards: {key}: comment {cid} has no words, so nothing is pressed or sent")
+                continue
+            try:
+                when = parse_time(c.get("created_at"))
+            except (TypeError, ValueError):
+                when = None
+            new.append({"id": cid, "text": text, "who": who, "name": who.get("name") or f"person {who.get('id')}",
+                        "role": t.role(who, bucket=rec.get("bucket")), "at": c.get("created_at"), "when": when})
+        if last != cursor:
+            t.mirror_set(key, comment_cursor=last, answering=[{"id": c["id"], "name": c["name"]} for c in new] or None)
+        return new
+
+    def answered(self, key, cid):
+        """Comment `cid` on mirror `key`'s to-do is handled: no longer "answering"."""
+        if not self.t.dry:
+            left = [a for a in self.t.load("todos.json", {})[key].get("answering") or [] if a["id"] != cid]
+            self.t.mirror_set(key, answering=left or None)
+
+    def unanswered(self, key, rec, c, note):
+        """Comment `c` on mirror `key`'s to-do presses and sends nothing: comment `note` there, logged. A dry run logs only."""
+        t = self.t
+        t.log(f"infinitary cards: {key}: comment {c['id']} by {c['name']}: nothing pressed or sent: {note}")
+        if not t.dry:
+            t.mirror_comment(rec, note)
+            self.answered(key, c["id"])
+
+    def send(self, key, rec, c):
+        """Send comment `c` on mirror `key`'s to-do to its card's thread with `card reply`, when the captain or an
+        operator wrote it (anyone else's is answered with a comment and not sent): a boost (SENT) on it once sent, else
+        a comment saying it did not reach the card. Logged; a dry run logs only."""
+        t = self.t
+        if c["role"] not in AUTHORITY:
+            self.unanswered(key, rec, c, f"Only the captain or an operator's comment reaches this card in Infinitary, so "
+                                         f"{c['name']}'s comment was not sent.")
+            return
+        if t.dry:
+            t.log(f"dry infinitary cards: {key}: send comment {c['id']} by {c['name']} to card {rec['card']}'s thread")
+            return
+        outcome, said_ = t.infinitary_reply(self.axi, rec["card"], c["text"])
+        if outcome == "sent":
+            t.log(f"infinitary cards: {key}: sent comment {c['id']} by {c['name']} ({c['role']}) to card {rec['card']}'s "
+                  "thread")
+            try:
+                t.boost(t.acting_id(), c["id"], SENT, rec.get("bucket"))
+            except RuntimeError as e:
+                t.log(f"infinitary cards: {key}: comment {c['id']} was sent, but its boost failed: {e}")
+        else:
+            t.log(f"{'' if outcome == 'refused' else 'FAILED '}infinitary cards: {key}: comment {c['id']} by {c['name']} "
+                  f"to card {rec['card']}'s thread was {outcome}: {said_}")
+            t.mirror_comment(rec, reply_note(outcome, c["name"], said_))
+        self.answered(key, c["id"])
+
+    def undo(self, key, rec, step, note, comment=None):
+        """Undo a check of `step` of mirror `key` (unchecked by its stored id), or a comment `comment` that named its
+        button (nothing to uncheck), and comment `note` on its to-do; logged. A dry run logs only."""
+        t = self.t
+        if comment:
+            self.unanswered(key, rec, comment, note)
+            return
         t.log(f"infinitary cards: {key}: step {step['id']} unchecked, nothing pressed: {note}")
         if t.dry:
             return
         t.uncheck_step(rec, step["id"])
         t.mirror_comment(rec, note)
 
-    def press(self, key, rec, step, who, name, role, at):
-        """Press `step`'s button on mirror `key`'s card, as the version its steps were made for, once: the to-do is read
-        back first (one completed, trashed or archived, or not_found, closes the mirror and presses nothing), then the
-        press is recorded as "pressing" before `card act` runs, then its outcome, then told (`tell`)."""
+    def press(self, key, rec, step, who, name, role, at, comment=None):
+        """Press `step`'s button on mirror `key`'s card, as the version its steps were made for, once, for a check of
+        that step or a `comment` that named its button: the to-do is read back first (one completed, trashed or
+        archived, or not_found, closes the mirror and presses nothing), then the press is recorded as "pressing" before
+        `card act` runs, then its outcome, then told (`tell`)."""
         t = self.t
         todo = t.mirror_todo(key, rec)
         status = None if todo is None else todo.get("status")
@@ -1313,14 +1567,19 @@ class InfinitaryCards(Behavior):
             t.log(f"infinitary cards: {key}: {why}; the mirror closes and nothing is pressed (card {rec['card']} stays "
                   "open in Infinitary)")
             t.close_mirror(key, why, completed=why == "todo completed")
+            if comment:
+                self.answered(key, comment["id"])
             return
         p = {"version": rec["version"], "action": step["action"], "label": step["label"], "step": step["id"],
-             "by": who.get("id"), "name": name, "role": role, "checked_at": at, "state": "pressing", "at": now_iso()}
+             "by": who.get("id"), "name": name, "role": role, "checked_at": at, "state": "pressing", "at": now_iso(),
+             **({"comment": comment["id"]} if comment else {})}
         if t.dry:
             t.log(f"dry infinitary cards: {key}: press {step['action']} on card {rec['card']} (version {rec['version']}) "
                   f"for {name}")
             return
         rec = t.mirror_set(key, press=p)  # recorded before the press: a run that stops next never presses again
+        if comment:
+            self.answered(key, comment["id"])  # from here the press record speaks for it
         outcome, said = t.infinitary_act(self.axi, rec["card"], step["action"], rec["version"])
         p = dict(p, state=outcome, at=now_iso(), **({"error": said} if outcome != "pressed" and said else {}))
         rec = t.mirror_set(key, press=p)

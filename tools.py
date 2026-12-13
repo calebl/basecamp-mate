@@ -680,10 +680,10 @@ class Tools:
         return receipt
 
     def infinitary_read(self, axi, *args):
-        """Run `infinitary-axi <args> --json`, one of the two card reads below and nothing else, and return its JSON
+        """Run `infinitary-axi <args> --json`, one of the three card reads below and nothing else, and return its JSON
         object. Raises CardGone when `card show` answers that its card is not there, InfinitaryDown on any other failure.
         The card commands that change a card (act, reply, close) are never run from here."""
-        if args[:2] not in (("card", "list"), ("card", "show")):
+        if args[:2] not in (("card", "list"), ("card", "show"), ("card", "thread")):
             raise ValueError(f"infinitary_read reads cards only, not {' '.join(args[:2])}")
         what = f"infinitary-axi {' '.join(args[:2])}"
         try:
@@ -730,6 +730,25 @@ class Tools:
         if out.get("id") != card:
             raise InfinitaryDown(f"infinitary-axi card show {card} answered another card: {str(out.get('id'))[:100]}")
         return out
+
+    def infinitary_thread(self, axi, card):
+        """The replies in Infinitary card `card`'s thread, oldest first, from `infinitary-axi card thread <id>` (a read):
+        (replies, complete). Each reply is {"who", "at", "text"} (who: "captain", or the first mate or crewmate that
+        wrote it); `complete` is True only when the thread's "count" ("13 of 13", or "0 replies" when there are none)
+        says it holds every reply, so a reply missing from a thread cut short is never taken as read."""
+        if not CARD_ID.fullmatch(str(card)):
+            raise ValueError(f"{card!r} is not an Infinitary card id")
+        out = self.infinitary_read(axi, "card", "thread", card)
+        replies = out.get("replies")
+        if not isinstance(replies, list) or not all(isinstance(r, dict) and isinstance(r.get("text"), str)
+                                                    for r in replies):
+            raise InfinitaryDown(f"infinitary-axi card thread {card} answered no list of replies: "
+                                 f"{json.dumps(out)[:300]}")
+        count = str(out.get("count") or "")
+        m = re.fullmatch(r"\s*(\d+)\s+of\s+(\d+)\s*", count)
+        complete = (bool(m) and m.group(1) == m.group(2) and int(m.group(1)) == len(replies)
+                    or not replies and re.fullmatch(r"\s*0 replies\s*", count) is not None)
+        return replies, complete
 
     def session_holder(self, fm_home):
         """The pid holding firstmate home `fm_home`'s primary session lock, or None when no live process holds it.
@@ -3003,8 +3022,11 @@ class Tools:
         if description.strip():
             args.append(f"--description={description.strip()}")
         data = self.bc(*args, project=bucket) or {}
+        # Every comment on the new to-do is read ("comment_cursor" 0); of the card's thread, only replies after those it
+        # had when mirrored come back ("thread_seen"; None reads the thread once to learn it).
         rec = {"type": INFINITARY_CARD, "todo": data["id"], "title": title, "url": data.get("app_url"), "card": card["id"],
                "card_kind": kind, "version": card.get("version"), "described": card.get("version"), "created": now_iso(),
+               "comment_cursor": 0, "thread_seen": thread_count(card.get("thread")),
                **({"bucket": int(bucket)} if bucket != str(self.project) else {})}
         with self.locked("todos.json"):
             state = self.load("todos.json", {})
@@ -3163,6 +3185,23 @@ class Tools:
         """Uncheck step `sid` of Infinitary card mirror `rec`, by its stored id (see step_call)."""
         return self.step_call(rec, "uncomplete", sid)
 
+    def check_step(self, rec, sid):
+        """Check step `sid` of Infinitary card mirror `rec`, by its stored id: the step of a button a comment pressed, so
+        the to-do shows the answer as a check would (see step_call)."""
+        return self.step_call(rec, "complete", sid)
+
+    def mirror_comments(self, rec):
+        """The comments on the to-do Infinitary card mirror `rec` made (read by its stored id), oldest first, or None when
+        Basecamp answers not_found for that to-do, which is about it alone. Any other failure raises."""
+        errors = self.errors
+        try:
+            return self.comments(rec["todo"], project=rec.get("bucket"))
+        except BasecampError as e:
+            if e.code != "not_found":
+                raise
+            self.errors = errors
+            return None
+
     def delete_step(self, rec, sid):
         """Delete step `sid` of Infinitary card mirror `rec`, by its stored id: a step the bridge made for a version of
         the card that is gone (see step_call)."""
@@ -3202,6 +3241,32 @@ class Tools:
         said = ((r.stdout or "") + (r.stderr or "")).strip()[:300]
         if r.returncode == 0:
             return "pressed", said
+        if re.search(r"^code: REFUSED\s*$", said, re.M):
+            return "refused", said
+        return "failed", said
+
+    def infinitary_reply(self, axi, card, words):
+        """Send `words` to Infinitary card `card`'s thread as a reply: `infinitary-axi card reply <card> --json --
+        <words>`. Only the timer's infinitary-cards bridge calls it, for a captain's or operator's comment on the card's
+        mirror, after recording it. Returns (outcome, what it said): "sent" (it exited 0), "refused" (REFUSED, as for a
+        card that is gone), "failed" (it did not run, or failed some other way) or "unknown" (it did not finish in time,
+        so the reply may have gone through). A dry run sends nothing."""
+        if not CARD_ID.fullmatch(str(card)):
+            raise ValueError(f"{card!r} is not an Infinitary card id")
+        if not str(words).strip():
+            raise ValueError(f"card {card}: no words to reply with")
+        if self.dry:
+            return "dry", ""
+        try:
+            r = self.run([axi, "card", "reply", card, "--json", "--", str(words)], capture_output=True, text=True,
+                         timeout=60)
+        except subprocess.TimeoutExpired as e:
+            return "unknown", f"TimeoutExpired: {e}"
+        except OSError as e:
+            return "failed", f"{type(e).__name__}: {e}"
+        said = ((r.stdout or "") + (r.stderr or "")).strip()[:300]
+        if r.returncode == 0:
+            return "sent", said
         if re.search(r"^code: REFUSED\s*$", said, re.M):
             return "refused", said
         return "failed", said
@@ -3823,6 +3888,22 @@ def todo_schedule(todo):
 def plain(content):
     """Basecamp rich text as one line of plain text."""
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", content or ""))).strip()
+
+
+def plain_lines(content):
+    """Basecamp rich text as plain text that keeps its line breaks (paragraphs, list items, <br>), each line trimmed."""
+    text = re.sub(r"<br\s*/?>|</(?:p|div|li|h[1-6]|blockquote|pre)>", "\n", content or "", flags=re.I)
+    lines = [re.sub(r"[ \t\r\f\v]+", " ", ln).strip() for ln in html.unescape(re.sub(r"<[^>]+>", "", text)).split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def thread_count(said):
+    """How many replies an Infinitary card's thread has, as `card show` says it ("13 replies", "1 reply"; nothing, or
+    "no replies", is 0), or None when it says something else."""
+    if not str(said or "").strip() or re.fullmatch(r"\s*no replies\s*", str(said), re.I):
+        return 0
+    m = re.fullmatch(r"\s*(\d+)\s+repl(?:y|ies)\s*", str(said))
+    return int(m.group(1)) if m else None
 
 
 def parse_chat_url(url, account):

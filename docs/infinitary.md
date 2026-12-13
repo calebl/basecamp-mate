@@ -195,13 +195,37 @@ hand:
 - **Its buttons are steps.** Each of the card's buttons is a step on the to-do, assigned to
   you, the recommended one marked. Check one, and within a minute basecamp-mate presses that
   button in Infinitary (`infinitary-axi card act`) and comments that it did. Left out as
-  steps: the first mate's "I'll answer in the message box" (answer in words in Infinitary),
-  and "Always allow", a standing permission, unless you set `"always_allow": true`. A card
-  that asks questions gets no steps: answer it in Infinitary.
-- **Who may press.** Only your check counts by default. With `"deciders": "operators"`, an
-  operator's does too. Anyone else's check is unchecked, with a comment, and presses
-  nothing. If several steps are checked, the earliest check wins and the others are
-  unchecked. Each version of a card is pressed at most once. basecamp-mate records the press
+  steps: the first mate's "I'll answer in the message box" (comment your answer instead, see
+  below), and "Always allow", a standing permission, unless you set `"always_allow": true`.
+  A card that asks questions gets no steps: answer it in Infinitary, or in a comment.
+- **Or comment a button's name.** A comment whose whole text is exactly one button's label
+  (trimmed, any case: "approve" for "Approve", or the step's title with "(recommended)")
+  presses that button, exactly as checking its step would: the same rules below on who may
+  press, Basecamp's times and one press per version, and its step is checked once pressed.
+  Nothing is guessed: "Approve." or "approve it" is not a button's name, and neither is a
+  label two buttons share. Naming a button that is no step ("I'll answer in the message box",
+  or "Always allow" without `"always_allow": true`) presses and sends nothing, with a comment
+  saying so.
+- **Any other comment goes to the card's thread.** Your comment, or an operator's, that
+  names no button (or comes on a card without steps) is sent to the card's thread in
+  Infinitary with `infinitary-axi card reply`, as the "I'll answer in the message box" button
+  asks; once sent, it gets a "Sent to card ✅" boost. A comment that Infinitary refuses or
+  that fails gets a comment saying so and isn't tried again. Anyone else's comment is
+  answered with a comment and not sent. Each comment is handled once: basecamp-mate records
+  it before acting on it, so if a run stops part way it never sends or presses it again, and
+  says so instead. A mirror made before this read its comments starts with the next comment.
+- **The thread's replies come back.** When `card show` counts new replies in the card's
+  thread, basecamp-mate reads it (`infinitary-axi card thread`) and posts each new reply as a
+  comment on the to-do, under the agent's login: "Your first mate replied in the card's
+  thread in Infinitary (time):" and the reply. Your own replies there never come back,
+  including every comment basecamp-mate sent for you. A thread that holds only some of its
+  replies brings nothing back until it holds them all. Replies already there when the card
+  was mirrored aren't brought back.
+- **Who may press.** Only your check or button-naming comment counts by default. With
+  `"deciders": "operators"`, an operator's does too. Anyone else's check is unchecked, with a
+  comment, and presses nothing (their comment likewise). If several steps are checked or
+  named, the earliest wins, by Basecamp's times, and the others are undone. Each version of
+  a card is pressed at most once. basecamp-mate records the press
   before making it, so if a run stops in between, it never presses again: it unchecks the step
   and comments that the press may not have gone through. A press Infinitary refuses or that
   fails is a comment and an unchecked step too.
@@ -209,9 +233,10 @@ hand:
   comment says what changed, and its old steps are replaced with new ones. A step checked on
   the old version is never pressed. Every check is judged by Basecamp's own times, against
   when that version's steps were made.
-- Your comments on the to-do aren't relayed to the first mate. In Infinitary, basecamp-mate
-  reads cards with `infinitary-axi card list` and `card show --full`, and presses with
-  `card act`. It never replies to or closes a card.
+- Comments on the to-do never become records for the agent: only the bridge reads them, and
+  sends them to the card as above. In Infinitary, basecamp-mate reads cards with
+  `infinitary-axi card list`, `card show --full` and `card thread`, presses with `card act`
+  and replies with `card reply`. It never closes a card.
 - **When the card closes** in Infinitary, the next run comments on the to-do and completes
   it, by the to-do id it stored. A card counts as closed only when it is missing from a whole
   card list (its count is "N of N") and `card show` answers that Infinitary has no such
@@ -234,7 +259,8 @@ either by card or by to-do, not both, so you aren't asked twice.
 - The **card mirror** (the backlog as cards) and its side files, and **timesheets**: the config
   refuses them with the Infinitary target.
 - **Guided setup** (`basecamp-mate setup`) is for firstmate homes. Use `basecamp-mate init --infinitary`.
-- **Answering a card in words from Basecamp.** A comment on its mirror isn't sent to the
-  card's thread; answer it in Infinitary. Infinitary's task board is not a card table.
+- **Answering a card's questions from Basecamp.** A comment on its mirror goes to the card's
+  thread, but the questions' own answers (`card act --answer`) are given in Infinitary.
+  Infinitary's task board is not a card table.
 - **Panels**: an Infinitary panel can show Basecamp items, but it can't wake the first mate or
   carry its replies, so basecamp-mate doesn't use one.
