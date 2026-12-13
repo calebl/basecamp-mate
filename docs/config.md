@@ -55,6 +55,15 @@ or by hand from
   "axi": "<full path to infinitary-axi>"}` instead drops each one into Infinitary's inbox,
   which wakes Infinitary's first mate; it needs `"cards": false` and no `timesheet`, and
   `"axi"` defaults to the `infinitary-axi` on `PATH` (see [Infinitary](infinitary.md)).
+- `infinitary_cards` (optional, needs `"inbox": {"target": "infinitary"}`): `{}` or
+  `{"types": ["fm", ...], "list": <to-do list id>, "project": <project id>}`: mirror
+  Infinitary's own decision cards as to-dos assigned to the captain, completed when the card
+  closes; nothing is pressed from Basecamp. `types` are the card types mirrored, by the type in
+  the card's id (`fm`, `merge`, `plan`, `integration`; default `["fm"]`); secrets and sign-in
+  cards never are, and `"secrets"` is refused. The to-dos go where `todos` puts decisions, or
+  in its own `list` and `project`; without either, `todos` is required. `init --infinitary
+  --todos --infinitary-cards` writes `{}`. See [Infinitary's own cards in
+  Basecamp](infinitary.md#infinitarys-own-cards-in-basecamp).
 - `session_alert` (optional, needs `inbox`): `{"chat": <chat id>, "after_minutes": 15}`: post
   one line to the owner in that chat once no firstmate session holds that home's lock while
   an inbox note has waited `after_minutes`. With the Infinitary target, once Infinitary has
@@ -133,6 +142,7 @@ claim, in `~/.local/state/basecamp-mate/runs/`; see [One home per project and lo
 | `inbox.json` | the script | the line cursor of `pending-comments.jsonl` delivered to the inbox, and request ids whose failure was logged; with the Infinitary target also where its records start (`start`), and since when notes have failed (`down`, with the last error) or no rule has listened to Infinitary's inbox (`unheard`) |
 | `inbox-replies.json` | the script | the sequence of the last `fm-inbox.sh reply` read (`cursor`, set on the first run without posting), the notes whose reply is to be posted again (`retry`), and those whose failure was logged (`failing`) |
 | `session-alert.json` | the script | the session alert posted for the current outage (when, its line id, how many notes waited, or with Infinitary its `reason`); empty while a session holds the lock |
+| `infinitary-cards.json` | the script | the Infinitary card mirror's spells: since when Infinitary's cards could not be read (`down`, with the last error), whether the card list held only some open cards (`cut_short`), the cards left out and why (`left_out`), mirrors whose to-do could not be made (`failing`), the open-mirror cap reached (`capped`), and when the mirrors' to-dos were last read back (`checked`) |
 | `mcp-handled.json` | `mcp_server.py` | the records Infinitary's first mate marked handled with `done` (id -> when), so `pending` lists only the rest |
 | `messages.json` | the script | per agent message: comment cursor, owner comments recorded, acknowledgement boosts queued and done, comments replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line); boost counts and boosts seen on the messages and their comments |
 | `notifications.json` | the script | per notification id, its cursor (`unread_at` when last handled, empty while its first handling keeps failing); when it last read `/my/readings.json`; the boost ids seen in `/my/boosts.json`; ids whose mark-read failed, to retry |
@@ -147,7 +157,7 @@ claim, in `~/.local/state/basecamp-mate/runs/`; see [One home per project and lo
 | `sync.lock` | the script | the shared state lock held by a timer run or a command |
 | `participants.json` | the script | the project's non-client person ids, as last read for `"participants": {"project": true}` |
 | `companies.json` | the script | person id -> their company id, as last read for `"participants": {"company"}` |
-| `todos.json` | the script | to-do key -> to-do id, title, URL, created and completed times, comment cursor, owner comments recorded, acknowledgement boosts queued and done, comments replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line); for a to-do request (`request-<id>`), also who assigned it (`request`), how many times it was assigned (`requests`), a digest of its name and description, the project it is in (`bucket`, `project_name`), and why it closed (`closed`) |
+| `todos.json` | the script | to-do key -> to-do id, title, URL, created and completed times, comment cursor, owner comments recorded, acknowledgement boosts queued and done, comments replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line); for a to-do request (`request-<id>`), also who assigned it (`request`), how many times it was assigned (`requests`), a digest of its name and description, the project it is in (`bucket`, `project_name`), and why it closed (`closed`); for a to-do that mirrors an Infinitary card (`infinitary-card-<card id>`, `"type": "infinitary-card"`), its card's id, type (`card_kind`) and version, its closing comment, and why the mirror closed (`closed`: `why` and `at`) |
 | `assigned-todos.json` | the script | `ignored`: to-dos assigned to the acting login whose creator is not listened to, so the sweep fetches each once |
 | `sync.log` | the script | one line per action, plus a counts line per run |
 | `pending-comments.jsonl` | the script | captain comments and approvals waiting to be relayed, one JSON record per line (see [Pending records](records.md)) |

@@ -55,7 +55,7 @@ how the agent is told to behave, which you change by asking it.
 - Relaying chat lines, Pings, to-dos assigned to the agent and check-in questions as they
   come due, each only when its config key is on.
 - Release announcements, the backlog card mirror, timesheet posting and backups, each
-  opt-in.
+  opt-in; with Infinitary, its own decision cards as to-dos assigned to you, also opt-in.
 
 **Default agent behavior** (`prompts/base.md`, `prompts/defaults.md` copied into the home,
 and `skills/basecamp-sync/SKILL.md`; change it by asking the agent):
@@ -243,7 +243,8 @@ from [`skills/basecamp-sync/SKILL.md`](skills/basecamp-sync/SKILL.md) and the
 - [How it works](docs/how-it-works.md): the two layers, every tool and command, and every
   behavior with its config key, setup flag and timer.
 - [basecamp-mate with Infinitary](docs/infinitary.md): handing Basecamp to Infinitary's first
-  mate: the `infinitary-axi` wake, the MCP server it answers with, setup and checks.
+  mate: the `infinitary-axi` wake, the MCP server it answers with, its own cards as to-dos,
+  setup and checks.
 - [People the sync listens to](docs/people.md): the captain, operators, participants, and
   the automatic reply to blocked senders.
 - [Notifications](docs/notifications.md): how the agent hears you within half a minute,

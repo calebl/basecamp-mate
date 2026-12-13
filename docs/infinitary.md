@@ -168,13 +168,56 @@ that `done` has not marked, oldest first, each record once. Each comes with:
 `done` keeps the handled ids in `mcp-handled.json` beside the config. A record not marked
 stays in `pending`, so a restart of the first mate loses nothing.
 
+## Infinitary's own cards in Basecamp
+
+A headless first mate's decisions wait as cards in Infinitary's window. With
+`"infinitary_cards"` on, each one you would be asked there also shows up in Basecamp as a
+to-do assigned to you. Turn it on with `init --infinitary --todos --infinitary-cards`, or by
+hand:
+
+```json
+"inbox": {"target": "infinitary", "axi": "/usr/bin/infinitary-axi"},
+"todos": {"todoset": "<to-do set id>"},
+"infinitary_cards": {}
+```
+
+- **Which cards.** Only the card types the config names, by the type in the card's id
+  (`card-<type>-…`). The default is `["fm"]`, the first mate's own cards (`card-fm-…`), the
+  only type confirmed on a live install so far. `"types"` may also name `merge`, `plan` and
+  `integration`. Two kinds are never mirrored, whatever the config says: a **secrets** card
+  (`card-secrets-use-…`, which asks for your fingerprint or password), and any card whose
+  buttons are a **sign-in**. Every card left out is logged once in `sync.log`, with why.
+- **The to-do.** Its title is the card's, after "Infinitary:". Its description is the card's
+  whole text, who it is from, how long its thread is, its questions and its buttons (the
+  recommended one marked), and that you answer it in Infinitary. It goes where decisions go
+  (`todos`), or to the `"list"` (and `"project"`) you give `infinitary_cards`, for example a
+  place only you can see: a card's text can name file paths, hosts and task details.
+- **Answering.** For now you answer the card in Infinitary. basecamp-mate presses no button
+  from Basecamp. Your comments on the to-do aren't relayed to the first mate, and the
+  to-do has no steps. It only reads cards: `infinitary-axi card list`, then
+  `card show --full` once for each new card.
+- **When the card closes** in Infinitary, the next run comments on the to-do and completes
+  it, by the to-do id it stored. A card counts as closed only when it is missing from a whole
+  card list (its count is "N of N") and `card show` answers that Infinitary has no such
+  card. A list that holds only some of the open cards completes nothing.
+- **When you close the to-do** (complete, trash or archive it) or Basecamp no longer finds it,
+  only that card's mirror stops, within 5 minutes. Nothing is pressed, the card stays open in
+  Infinitary, and it isn't mirrored again. Other mirrors carry on.
+- **When Infinitary is closed** or its command is off or missing, nothing changes in
+  Basecamp. `sync.log` gets one `FAILED infinitary cards` line when it starts, and one line
+  when the cards can be read again. `infinitary-cards.json` keeps the spell as `"down"`, and
+  `doctor` reports it.
+- At most 20 mirrors are open at once. More cards wait until one closes.
+
+The first mate can also ask you with `todo_create`. Its guide tells it to ask each question
+either by card or by to-do, not both, so you aren't asked twice.
+
 ## Not supported with Infinitary
 
 - The **card mirror** (the backlog as cards) and its side files, and **timesheets**: the config
   refuses them with the Infinitary target.
 - **Guided setup** (`basecamp-mate setup`) is for firstmate homes. Use `basecamp-mate init --infinitary`.
-- **Infinitary's own decision cards** are not mirrored as Basecamp to-dos, and its task board
-  is not a card table. Decisions for you go to Basecamp as basecamp-mate's own decision to-dos
-  (`todo_create`, `decide`), as with firstmate.
+- **Pressing an Infinitary card's buttons from Basecamp.** Its mirror is answered in
+  Infinitary (see above). Infinitary's task board is not a card table.
 - **Panels**: an Infinitary panel can show Basecamp items, but it can't wake the first mate or
   carry its replies, so basecamp-mate doesn't use one.

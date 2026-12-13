@@ -229,6 +229,18 @@ cleared), no rule listening (logged once, `unheard` kept and cleared), a replay 
 once, a dry run, a firstmate home switching over, the config's refusals, the session alert
 for each cause and its clearing, `init --infinitary` (the full path recorded, no wake check,
 refusals) and `doctor`'s Infinitary checks (one read, each problem's fix, the MCP line).
+`tests/test_infinitary_cards.py` covers the Infinitary card mirror with `infinitary-axi`
+stubbed to answer only `card list` and `card show` (any other card command fails the test):
+a first mate card mirrored once as a to-do assigned to the captain (its text, buttons and
+questions, shown once), the real secrets card and an unnamed type never mirrored and logged
+once, a sign-in card left out, named types, its own list or project, the cap of 20, a failed
+create retried, a closed card's to-do commented on and completed by its stored id, a card
+still there though missing from the list, a list cut short completing nothing, a not_found on
+one mirror leaving the others working, the captain completing or trashing the to-do closing
+only that mirror and pressing nothing, the 5-minute read-back, Infinitary closed, off or
+missing (nothing changed, one FAILED line, cleared), an answer that is no card list, dry runs,
+the agent's to-do commands refusing a mirror and its comments and boosts never relayed, the
+config's refusals, `init --infinitary-cards` and `doctor`'s line.
 `tests/test_mcp_server.py` covers `mcp_server.py`: the MCP handshake and protocol versions,
 notifications, batches and errors, the tool list (every action a note names, reads marked
 read-only), each action's `sync.py` command and private body file, a failed or slow

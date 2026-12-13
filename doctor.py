@@ -22,7 +22,7 @@ expired sign-in is renewed the way each sync run renews it.
 import argparse, calendar, json, os, re, shlex, shutil, subprocess, sys, time
 
 import init_home, runs
-from behaviors import COLUMNS, holds_secret, inbox_target
+from behaviors import CARDS_STATE, COLUMNS, DEFAULT_CARD_TYPES, holds_secret, inbox_target
 from init_home import CHECK, CHECK_ID, CHECK_INBOX, unit_name
 from setup_home import MIN_BASECAMP, Basecamp, INSTALL_CLI, cli_version, default_home
 
@@ -429,11 +429,34 @@ class Doctor:
             self.bad(f"Infinitary records the notes, but since {inbox['unheard'].get('since')} no turned-on rule listens to "
                      "its inbox, so nothing wakes its first mate.",
                      "Fix: in Infinitary, open Settings → Automation and turn the Infinitary Inbox events rule on.")
-        runs = " ".join(shlex.quote(a) for a in (sys.executable, os.path.join(HERE, "mcp_server.py"), "--home", home,
+        self.infinitary_cards(config)
+        runs =" ".join(shlex.quote(a) for a in (sys.executable, os.path.join(HERE, "mcp_server.py"), "--home", home,
                                                   "--config", config))
         self.skip("Infinitary's first mate answers through basecamp-mate's MCP server; add it once in Infinitary, "
                   "Settings → Integrations → MCP server, named basecamp-mate, running:\n"
                   f"      {runs}")
+
+    def infinitary_cards(self, config):
+        """Whether Infinitary's own cards are mirrored as to-dos ("infinitary_cards"), and whether their reads work
+        (infinitary-cards.json "down"). Reads only local files."""
+        def read(name):
+            try:
+                with open(os.path.join(os.path.dirname(config), name)) as f:
+                    return json.load(f) or {}
+            except (OSError, ValueError):
+                return {}
+        opts = read(os.path.basename(config)).get("infinitary_cards")
+        if opts is None or opts is False:
+            self.skip("Infinitary's own cards are not mirrored as Basecamp to-dos (init --infinitary-cards turns it on)")
+            return
+        types = (opts.get("types") if isinstance(opts, dict) else None) or list(DEFAULT_CARD_TYPES)
+        down = read(CARDS_STATE).get("down")
+        if down:
+            self.bad(f"Infinitary's cards have not been read since {down.get('since')}: {down.get('error')}",
+                     "Fix: fix what the checks above say; every sync run reads the cards again.")
+        else:
+            self.ok(f"Infinitary's own cards ({', '.join(map(str, types))}) are mirrored as Basecamp to-dos; secrets "
+                    "and sign-in cards never are")
 
     def main(self, home=None, config=None):
         self.out("basecamp-mate doctor")

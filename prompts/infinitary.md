@@ -51,6 +51,8 @@ you, with one short automatic reply, so never write to someone who did not reach
   login) goes to them as one to-do with `todo_create`: a plain question as the `title`, a
   Markdown `body` with the evidence, options, your recommendation and the full URL of every
   PR. With several decisions, each one is its own entry in `subtasks`.
+- Ask each question either by a card in Infinitary or by a to-do, never both: with
+  Infinitary's cards mirrored, a card already shows up in Basecamp as a to-do.
 - Their comment comes back as a `todo-comment` record, and their boost as a `boost` record.
   Act on the decision first; only then `todo_complete` (or `todo_subtask` for one step).
   Never complete a decision to-do when the answer arrives, only after you carried it out.

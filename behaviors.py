@@ -17,7 +17,8 @@ import hashlib, html, json, math, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from tools import AUTHORITY, THREADS, history, item_recording, now_iso, parse_reading, recording_type
+from tools import (AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, THREADS, CardGone, InfinitaryDown, history,
+                   item_recording, now_iso, parse_reading, recording_type)
 
 COLUMNS = ("Triage", "Not now", "Figuring it out", "In progress", "Ready for QA", "Done")
 SLOW, SWEEP, DAY = 300, 3600, 86400  # seconds: the card mirror's, releases' and check-ins' cadence; the hourly repair sweep's; the backup's
@@ -783,6 +784,242 @@ class InboxDelivery(Behavior):
                       "nothing wakes its first mate: turn the Infinitary Inbox events rule on in Settings → Automation")
         elif isinstance(listening, int) and listening > 0 and state.pop("unheard", None):
             t.log(f"inbox: {listening} rule(s) listen to Infinitary's inbox again")
+
+
+# Infinitary's own cards the bridge may mirror, by the type in their id (card-<type>-...): the first mate's own (fm),
+# merge, plan and integration cards. Only "fm" is confirmed on a live install (0.8.17), so it alone is the default.
+CARD_TYPES = ("fm", "merge", "plan", "integration")
+DEFAULT_CARD_TYPES = ("fm",)
+NEVER_MIRRORED = ("secrets",)  # card-secrets-use-*: a secret's use, which asks for a fingerprint or password
+SIGN_IN = re.compile(r"sign[\s_-]?in|log[\s_-]?in", re.I)  # a button that signs someone in: never mirrored
+MAX_MIRRORS = 20  # open mirrors at most; more cards wait until one closes
+CARDS_STATE = "infinitary-cards.json"
+CLOSED_NOTE = "This card was closed in Infinitary, so basecamp-mate completed this to-do."
+
+
+def card_type(cid):
+    """The type an Infinitary card id names (card-fm-4-31462e: "fm"), or None."""
+    m = re.match(r"card-([a-z]+)-", str(cid or ""))
+    return m.group(1) if m else None
+
+
+def left_out(card, types):
+    """Why Infinitary card `card` (as `card list` or `card show` gives it) is not mirrored, or None when it is: a secrets
+    card or one whose buttons are a sign-in never is, whatever `types` says; any other only when its type is in `types`."""
+    kind = card_type(card.get("id"))
+    if kind in NEVER_MIRRORED:
+        return "a secrets card, never mirrored"
+    if any(SIGN_IN.search(f"{a.get('id') or ''} {a.get('label') or ''}") for a in card.get("actions") or []
+           if isinstance(a, dict)):
+        return "its buttons are a sign-in, never mirrored"
+    if kind not in types:
+        return f"its type ({kind or 'unknown'}) is not in the config's \"infinitary_cards\" \"types\""
+    return None
+
+
+def card_title(card):
+    """The mirror to-do's title: the card's, after "Infinitary: "."""
+    return "Infinitary: " + re.sub(r"\s+", " ", str(card.get("title") or card["id"])).strip()
+
+
+def card_description(card):
+    """The mirror to-do's description (Markdown): the card's body, who it is from, its questions and buttons, and that it
+    is answered in Infinitary."""
+    out = []
+    body = str(card.get("body") or "").strip()
+    if body:
+        out += [body, ""]
+    facts = f"From {card.get('from') or 'Infinitary'}, as a card in Infinitary"
+    out.append(facts + (f" ({card['thread']} in its thread)." if card.get("thread") else "."))
+    questions = [next((str(q[k]) for k in ("label", "text", "question", "name") if isinstance(q, dict) and q.get(k)),
+                      json.dumps(q, ensure_ascii=False)) for q in card.get("questions") or []]
+    if questions:
+        out += ["", "Its questions:"] + [f"- {q}" for q in questions]
+    buttons = [str(a["label"]) + (" (recommended)" if a.get("recommended") else "") for a in card.get("actions") or []
+               if isinstance(a, dict) and a.get("label")]
+    if buttons:
+        out += ["", "Its buttons:"] + [f"- {b}" for b in buttons]
+    out += ["", "Answer it in Infinitary: basecamp-mate presses nothing from Basecamp, and completes this to-do once the "
+                "card closes there."]
+    return "\n".join(out)
+
+
+class InfinitaryCards(Behavior):
+    """Mirror Infinitary's own decision cards as to-dos assigned to the captain, so what waits on them shows in Basecamp.
+
+    On with "infinitary_cards" and the Infinitary target. Each run reads the open cards with
+    `infinitary-axi card list` and, for a new one of a type the config names (default the
+    first mate's own, "fm"), its whole text with `card show --full`; both are reads. A
+    secrets card or one whose buttons are a sign-in is never mirrored, whatever the config
+    says, and every card left out is logged once. The to-do goes where "todos" puts
+    decisions, or the config's own "list" and "project"; todos.json keeps it under
+    "infinitary-card-<card id>" ("type": "infinitary-card", the card's id, type and
+    version), so the to-do readers and the agent's to-do commands leave it alone. Nothing is
+    ever pressed: the to-do lists the card's buttons and questions, and is answered in
+    Infinitary. A mirrored card missing from a whole card list (its "count" "N of N") is
+    shown once more; only Infinitary's own "No card" answer closes it, and its to-do is then
+    commented on and completed by its stored id. A list cut short completes nothing. Every 5
+    minutes each open mirror's to-do is read back by its id: completed, trashed, archived or
+    not_found closes that mirror alone (the card stays open in Infinitary, and is never
+    mirrored again). While Infinitary does not answer (closed, its command off or missing),
+    nothing changes in Basecamp; one FAILED line marks the start and one line the end
+    (infinitary-cards.json "down"). At most 20 mirrors are open; more cards wait. A dry run
+    reads Infinitary and logs only.
+    """
+    name, keys = "infinitary-cards", ("infinitary_cards",)
+
+    def __init__(self, t, cfg):
+        super().__init__(t, cfg)
+        opts = cfg.get("infinitary_cards")
+        self.on = opts is not None and opts is not False
+        if not self.on:
+            return
+        if not isinstance(opts, dict) or set(opts) - {"types", "list", "project"}:
+            raise ValueError('config "infinitary_cards" must be {} or {"types": [<card type>, ...], "list": <to-do list '
+                             'id>, "project": <project id>}')
+        target = inbox_target(cfg, t.home)
+        if target is None or target[0] != "infinitary":
+            raise ValueError('config "infinitary_cards" mirrors Infinitary\'s own cards; it needs "inbox": {"target": '
+                             '"infinitary"}')
+        self.axi = target[1]
+        types = opts.get("types", list(DEFAULT_CARD_TYPES))
+        if not isinstance(types, list) or not types or not all(isinstance(x, str) for x in types):
+            raise ValueError('config "infinitary_cards" "types" must be a list of card types: '
+                             + ", ".join(CARD_TYPES))
+        if set(types) & set(NEVER_MIRRORED):
+            raise ValueError('config "infinitary_cards" "types": secrets cards are never mirrored; leave "secrets" out')
+        unknown = sorted(set(types) - set(CARD_TYPES))
+        if unknown:
+            raise ValueError(f'config "infinitary_cards" "types": {", ".join(unknown)} is not a card type it mirrors '
+                             f'({", ".join(CARD_TYPES)})')
+        self.types = tuple(types)
+        for k in ("list", "project"):
+            v = opts.get(k)
+            if v is not None and (isinstance(v, bool) or not str(v).isdigit()):
+                raise ValueError(f'config "infinitary_cards" "{k}" must be a Basecamp id')
+        self.list, self.project = opts.get("list"), opts.get("project")
+        if cfg.get("todos") is None and self.list is None and self.project is None:
+            raise ValueError('config "infinitary_cards" puts each card where "todos" puts decisions: add "todos", or give '
+                             'it its own "list" or "project"')
+
+    def mirrors(self):
+        """The open mirrors: (key, record) in todos.json."""
+        return {k: r for k, r in self.t.load("todos.json", {}).items()
+                if r.get("type") == INFINITARY_CARD and not r.get("closed") and not r.get("completed")}
+
+    def run(self, items=None):
+        t = self.t
+        state = t.load(CARDS_STATE, {})
+        before = json.dumps(state, sort_keys=True)
+        try:
+            cards, complete = t.infinitary_cards(self.axi)
+            listed = {c["id"]: c for c in cards}
+            self.close_gone(state, listed, complete)
+            self.check_todos(state, listed)
+            self.mirror_new(state, listed)
+        except InfinitaryDown as e:
+            error = f"{type(e).__name__}: {e}"[:300]
+            if "down" not in state:
+                t.log(f"FAILED infinitary cards: Infinitary's cards could not be read, so nothing changes in Basecamp "
+                      f"until they can: {error}")
+            state.setdefault("down", {"since": now_iso()})["error"] = error
+        else:
+            if state.pop("down", None):
+                t.log("infinitary cards: Infinitary's cards can be read again")
+        if not t.dry and json.dumps(state, sort_keys=True) != before:
+            t.save_json(CARDS_STATE, state)
+
+    def close_gone(self, state, listed, complete):
+        """Complete the to-do of each mirrored card Infinitary closed: missing from a whole list, and `card show` says
+        Infinitary has no such card. A list cut short closes nothing (logged once while it is)."""
+        t = self.t
+        gone = {k: r for k, r in self.mirrors().items() if r.get("card") not in listed}
+        if gone and not complete:
+            if not state.get("cut_short"):
+                t.log(f"infinitary cards: the card list holds only some of the open cards, so no mirror is completed "
+                      f"while it does ({len(gone)} mirrored card(s) not in it)")
+                state["cut_short"] = True
+            return
+        state.pop("cut_short", None)
+        for key, rec in sorted(gone.items()):
+            try:
+                t.infinitary_card(self.axi, rec["card"])
+            except CardGone:
+                t.complete_mirror(key, rec, CLOSED_NOTE)
+
+    def check_todos(self, state, listed):
+        """Every 5 minutes, each open mirror's to-do read back by its stored id: one Basecamp shows completed, trashed or
+        archived, or answers not_found for, closes that mirror alone; its card stays open in Infinitary."""
+        t = self.t
+        now = datetime.now(timezone.utc)
+        last = state.get("checked")
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < SLOW - 5:
+            return
+        for key, rec in sorted(self.mirrors().items()):
+            if rec.get("card") not in listed:
+                continue  # its card is closing: close_gone completes it
+            try:
+                todo = t.mirror_todo(key, rec)
+            except RuntimeError as e:
+                t.log(f"infinitary cards: {key}: could not read todo {rec['todo']}, trying again later: {e}")
+                continue
+            status = None if todo is None else todo.get("status")
+            why = ("todo not_found" if todo is None else "todo completed" if todo.get("completed") else
+                   f"todo {status}" if status not in (None, "active") else None)
+            if why:
+                t.log(f"infinitary cards: {key}: {why}; the mirror closes and nothing is pressed (card {rec['card']} "
+                      "stays open in Infinitary)")
+                t.close_mirror(key, why, completed=why == "todo completed")
+        if not t.dry:
+            state["checked"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def mirror_new(self, state, listed):
+        """Mirror each open card not mirrored before (open or closed) that is not left out, up to MAX_MIRRORS open."""
+        t = self.t
+        todos, opened = t.load("todos.json", {}), len(self.mirrors())
+        logged, left = state.get("left_out") or {}, {}
+        for cid, c in listed.items():
+            key = INFINITARY_CARD_KEY + cid
+            if key in todos:
+                continue
+            why = left_out(c, self.types)
+            if why is None and "sign-in" in logged.get(cid, ""):
+                why = logged[cid]  # its buttons, read once: not shown again every run
+            full = None
+            if why is None:
+                if opened >= MAX_MIRRORS:
+                    if not state.get("capped"):
+                        t.log(f"infinitary cards: {MAX_MIRRORS} mirrors are open; more cards wait until one closes")
+                        state["capped"] = True
+                    continue
+                try:
+                    full = t.infinitary_card(self.axi, cid)
+                except CardGone:
+                    continue  # closed since the list was read
+                why = left_out(full, self.types)
+            if why:
+                left[cid] = why
+                if logged.get(cid) != why:
+                    t.log(f"infinitary cards: left out card {cid}: {why}")
+                continue
+            failing = state.setdefault("failing", [])
+            try:
+                t.mirror_card(key, full, card_type(cid), card_title(full), card_description(full), self.list, self.project)
+            except (RuntimeError, ValueError, KeyError) as e:
+                said = f"{type(e).__name__}: {e}"
+                if key in failing:
+                    t.log(f"infinitary cards: card {cid} still not mirrored, trying again next run: {said}")
+                else:
+                    failing.append(key)
+                    t.log(f"FAILED infinitary cards: could not mirror card {cid}, trying again next run: {said}")
+                continue
+            state["failing"] = [k for k in failing if k != key]
+            opened += 1
+        if opened < MAX_MIRRORS:
+            state.pop("capped", None)
+        if not state.get("failing"):
+            state.pop("failing", None)
+        state["left_out"] = left
 
 
 class InboxReplies(Behavior):
@@ -1669,6 +1906,10 @@ class Notifications(Behavior):
             return True, [], self.check(what, "Todo", thread, r)
         if (r.get("section") == "chats" or path == "chats") and self.watching(bucket, thread, self.held):
             return False, [], None  # a watched chat skipped this run (`watch_held`): the home that reads its project relays it
+        if path == "todos" and mirror_of(todos, thread, bucket, t.project):
+            # A comment on a to-do that mirrors an Infinitary card: the card is answered in Infinitary; nothing is relayed.
+            t.log(f"notifications: {kind} on todo {thread}, which mirrors an Infinitary card: not relayed")
+            return True, [], None
         if not here:
             keys = {k for k, rec in todos.items() if on_thread(rec, thread) and path in ("todos", "cards")
                     and str(rec.get("bucket")) == bucket and not rec.get("completed") and not rec.get("closed")
@@ -1806,6 +2047,8 @@ class Notifications(Behavior):
             want["pings"].setdefault(chat, convs.get(chat) or {"bucket": bucket, "chat": chat, "url": rec.get("app_url"),
                                                                "title": (rec.get("bucket") or {}).get("name")})
             return True, [f"ping {chat}"], None
+        if any(todos[k].get("type") == INFINITARY_CARD for k in keys):
+            return True, [], None  # on a to-do that mirrors an Infinitary card, answered in Infinitary: not relayed
         if keys:
             open_keys = {k for k in keys if not todos[k].get("completed") and not todos[k].get("closed")}
             want["todos"] |= open_keys
@@ -1862,6 +2105,12 @@ class Notifications(Behavior):
         return str(mid) in msgs.get("posts", {}) or str(mid) in (msgs.get("messages") or {}).get("boost_counts", {})
 
 
+def mirror_of(todos, todo, bucket, project):
+    """True when to-do `todo` in `bucket` is one that mirrors an Infinitary card (todos.json "type": "infinitary-card")."""
+    return any(rec.get("type") == INFINITARY_CARD and rec.get("todo") == todo
+               and str(rec.get("bucket") or project) == str(bucket) for rec in todos.values())
+
+
 def on_thread(rec, thread):
     """True when tracked to-do `rec` reads the comments on recording `thread`: its own to-do or card, or, for a card step
     request, the card the step is on."""
@@ -1879,10 +2128,12 @@ def stamp(r):
 
 
 # The timer runs the "on" behaviors that are due in this order: blocked replies' clock, then notifications, so the
-# owner's input is not held up by the card mirror; inbox delivery after every reader and the timesheet (whose reports
-# it delivers the same run), then the inbox replies, then the session alert, which watches what it delivered.
+# owner's input is not held up by the card mirror; the Infinitary card mirror after the readers; inbox delivery after
+# every reader and the timesheet (whose reports it delivers the same run), then the inbox replies, then the session
+# alert, which watches what it delivered.
 ALL = (BlockedReplies, Notifications, CardMirror, ChatInbox, ChatWatch, ChatAsks, ReleaseAnnouncements, SecurityAdvisories, CheckinAnswering, DecisionTodos,
-       AssignedTodos, AssignedCards, AssignedSteps, Reports, Pings, Timesheet, InboxDelivery, InboxReplies, SessionAlert, Backup)
+       AssignedTodos, AssignedCards, AssignedSteps, Reports, Pings, Timesheet, InfinitaryCards, InboxDelivery, InboxReplies,
+       SessionAlert, Backup)
 # The readers notifications take over: with notifications on they run as the hourly repair sweep.
 # assigned-todos keeps its 5-minute sweep: a request's edits and the owner's boosts on it reach no notification.
 SWEPT = ("chat-inbox", "chat-watch", "decision-todos", "reports", "pings")
