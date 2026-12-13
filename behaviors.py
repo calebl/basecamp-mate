@@ -785,6 +785,118 @@ class InboxDelivery(Behavior):
             t.log(f"inbox: {listening} rule(s) listen to Infinitary's inbox again")
 
 
+class InboxReplies(Behavior):
+    """Post firstmate's answer to a Basecamp note, recorded with `fm-inbox.sh reply <note id>`, where the record was made.
+
+    On with inbox delivery to a firstmate home ("inbox" without "target": "infinitary"). Each run reads that home's
+    inbox replies (Tools.inbox_replies: firstmate's own records, nothing of the mate app) in sequence order after a
+    cursor kept in inbox-replies.json. A reply to a note whose request id is one inbox delivery made for a record of this
+    home is posted with `reply` on that record's recording, as `sync.py reply --recording` would: the same post, the
+    same "replied" list and the read boost taken off. Only the kinds whose note names `reply` are posted (REPLYABLE: a
+    chat line, Ping line, mention, card, message, to-do or thread comment); a check-in, request, boost or any other
+    kind is logged and skipped, since its answer is another command. A recording `reply` already answered (`sync.py
+    reply`, or an earlier pass) is skipped, so either way of answering posts once. A reply to a note that did not come
+    from this home's records (the mate app's, a terminal note, another home's) is logged and left alone.
+    The first run records where the replies end without posting any, so earlier answers are not posted. A failed post
+    is logged (FAILED once per note, so the wake check sees it) and retried every run until it posts; a dry run logs
+    only.
+    """
+    name, keys = "inbox-replies", ("inbox",)
+    REPLYABLE = ("comment", "question", "chat-question", "ping", "message-comment", "todo-comment", "mention",
+                 "thread-comment")
+
+    def __init__(self, t, cfg):
+        super().__init__(t, cfg)
+        target = inbox_target(cfg, t.home)
+        self.on = target is not None and target[0] == "firstmate"
+        self.fm_home = target[1] if self.on else None
+
+    def run(self, items=None):
+        t = self.t
+        state = t.load("inbox-replies.json", None)
+        after, retry = (state["cursor"], set(state["retry"])) if state else (None, set())
+        try:
+            replies = t.inbox_replies(self.fm_home, after=after, notes=retry)
+        except OSError as e:
+            t.log(f"FAILED inbox replies: could not read {self.fm_home}'s inbox replies, trying again next run: "
+                  f"{type(e).__name__}: {e}")
+            return
+        if state is None:
+            seqs = [r["seq"] for r in replies]
+            state = {"cursor": max(seqs, default=0), "retry": [], "failing": []}
+            t.log(f"{'dry ' if t.dry else ''}inbox replies: starting after reply {state['cursor']}; "
+                  + (f"the {len(seqs)} repl{'y' if len(seqs) == 1 else 'ies'} recorded before this "
+                     f"{'is' if len(seqs) == 1 else 'are'} not posted" if seqs else "none recorded before this"))
+            if not t.dry:
+                t.save_json("inbox-replies.json", state)
+            return
+        records = None
+        for r in replies:
+            if records is None:
+                records = self.records()
+            done = self.relay(r, records, state)
+            state["cursor"] = max(state["cursor"], r["seq"])
+            state["retry"] = [n for n in state["retry"] if n != r["note"]] + ([] if done else [r["note"]])
+            if done:
+                state["failing"] = [n for n in state["failing"] if n != r["note"]]
+            if not t.dry:
+                t.save_json("inbox-replies.json", state)
+
+    def records(self):
+        """This home's pending records by the request id of the inbox note each became (inbox_note); the last one wins."""
+        t, out = self.t, {}
+        for ln in t.pending_lines():
+            try:
+                rec = json.loads(ln)
+            except ValueError:
+                continue
+            if isinstance(rec, dict):
+                out[inbox_note(rec, t.account, t.project)[0]] = rec
+        return out
+
+    def relay(self, r, records, state):
+        """Post reply `r` where its note's record was made, or skip it; False when it is to be tried again next run."""
+        t, note, rid = self.t, r["note"], r["request_id"]
+        said = f"inbox reply to note {note}" + (f" ({rid})" if rid else "")
+        rec = records.get(rid) if rid else None
+        if rec is None:
+            t.log(f"{said}: not a note made for this home's Basecamp records, left alone")
+            return True
+        kind = rec.get("kind") or "comment"
+        recording = item_recording(rec)
+        if kind not in self.REPLYABLE or recording is None:
+            t.log(f"{said}: a {kind} has no comment or line to reply to, not posted; answer it as its note says")
+            return True
+        if t.replied_to(recording):
+            t.log(f"{said}: recording {recording} was already answered with sync.py reply, not posted again")
+            return True
+        if t.dry:
+            t.log(f"dry {said}: reply on recording {recording}")
+            return False
+        try:
+            posted = t.reply(recording, r["body"])
+        except Exception as e:
+            if t.replied_to(recording):
+                t.log(f"FAILED {said}: posted on recording {recording}, but then {type(e).__name__}: {e}; "
+                      f"sync.py reply --recording {recording} takes the read boost off again")
+                return True
+            self.failed(state, note, said, f"{type(e).__name__}: {e}")
+            return False
+        if not posted and not t.replied_to(recording):
+            self.failed(state, note, said, "reply posted nothing (sync.log says why)")
+            return False
+        t.log(f"{said}: posted on recording {recording}")
+        return True
+
+    def failed(self, state, note, said, why):
+        """Log a failed post: FAILED the first time for `note`, then a plain line each run it is retried."""
+        if note in state["failing"]:
+            self.t.log(f"{said}: still failing, retrying next run: {why}")
+        else:
+            state["failing"].append(note)
+            self.t.log(f"FAILED {said}, retrying next run: {why}")
+
+
 class SessionAlert(Behavior):
     """Tell the owner in chat when the home's firstmate session is down while inbox notes wait for it.
 
@@ -1768,9 +1880,9 @@ def stamp(r):
 
 # The timer runs the "on" behaviors that are due in this order: blocked replies' clock, then notifications, so the
 # owner's input is not held up by the card mirror; inbox delivery after every reader and the timesheet (whose reports
-# it delivers the same run), then the session alert, which watches what it delivered.
+# it delivers the same run), then the inbox replies, then the session alert, which watches what it delivered.
 ALL = (BlockedReplies, Notifications, CardMirror, ChatInbox, ChatWatch, ChatAsks, ReleaseAnnouncements, SecurityAdvisories, CheckinAnswering, DecisionTodos,
-       AssignedTodos, AssignedCards, AssignedSteps, Reports, Pings, Timesheet, InboxDelivery, SessionAlert, Backup)
+       AssignedTodos, AssignedCards, AssignedSteps, Reports, Pings, Timesheet, InboxDelivery, InboxReplies, SessionAlert, Backup)
 # The readers notifications take over: with notifications on they run as the hourly repair sweep.
 # assigned-todos keeps its 5-minute sweep: a request's edits and the owner's boosts on it reach no notification.
 SWEPT = ("chat-inbox", "chat-watch", "decision-todos", "reports", "pings")

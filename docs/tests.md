@@ -211,6 +211,15 @@ test sync) and `doctor` (a healthy home and each failure: no config, a locked ke
 expired login, a missing column, a stopped timer, a leftover listener, the unread cap, a
 failed or stale sync, an unregistered wake check, a missing home, two homes taking to-dos
 account-wide with one login) with the CLIs, `systemctl` and `run.sh` stubbed.
+`tests/test_inbox_replies.py` covers the inbox replies, with fm-inbox.sh's note and reply
+records written as it writes them: a reply to a chat-question note posted in the chat once
+with its read boost taken off (a handled note or one still waiting), no post again on later
+runs or from `sync.py reply` after it, the first run posting none of the replies already
+there, a question already answered with `sync.py reply` skipped, notes not made for this
+home's records (the mate app's, a terminal's, another home's) left alone, a failed post
+logged once and retried until it posts without holding up a later reply, a reply the login
+refuses retried, a check-in or request skipped, a Ping and a mention answered where they
+were made, a dry run, and the behavior being on only with inbox delivery to a firstmate home.
 `tests/test_infinitary.py` covers the Infinitary target with `infinitary-axi` stubbed: each
 new record noted once with its request id and source and the agent's records' `start` kept,
 the note's commands named as MCP actions (the request ids, facts and what someone wrote

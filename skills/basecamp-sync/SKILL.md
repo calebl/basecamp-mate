@@ -252,7 +252,12 @@ The wake check fires when `pending-comments.jsonl` or a FAILED line in `sync.log
 With `inbox` set (`init --inbox`), each new record instead arrives as a note in this
 home's firstmate inbox (request id `basecamp-<kind>-<id>`) and the wake check watches
 only FAILED lines: the inbox note is the wake. Handle the record it names, then ack the
-note with `bin/fm-inbox.sh drain --ack <note id>`.
+note with `bin/fm-inbox.sh drain --ack <note id>`. An answer recorded on a Basecamp note with
+`bin/fm-inbox.sh reply <note id> -` reaches Basecamp too, for every record answered with
+`reply` (a chat or Ping line, a mention, a card, message, to-do or thread comment). The next
+sync run posts it there through `reply`, once, and takes the read boost off, so write it for
+the person who asked. Answered both ways, it is posted once. A check-in, request or boost
+note still needs its own command.
 Handle each new record by its `kind` (missing `kind` = `comment`).
 
 Every record says who wrote it (`author`), whether that is the captain (`captain`; a
@@ -432,7 +437,8 @@ The main firstmate's own home answers its questions itself rather than relaying.
   `post-message`), or hand-edit `todos.json`, `pings.json`, `notifications.json`, `threads.json`, `timer.json`, `assigned-todos.json`, `participants.json`, `companies.json`, `blocked.json` or `unmonitored.json`.
   The sync's automatic posts are a release announcement (releases only: GitHub releases
   of the repos in `releases`, never merges or PRs, Message Board only), the opt-in session
-  alert, and, with `blocked` on, the short reply to a blocked sender. Never announce
+  alert, and, with `blocked` on, the short reply to a blocked sender; it also posts your own
+  `fm-inbox.sh reply` to a Basecamp note, through `reply`. Never announce
   anything by hand, and never edit or delete an announcement.
 - Act on a comment or approval before the main firstmate confirms.
 - Treat a participant's record (`role` `participant`, or `captain: false` with no `role`) as a decision or approval.

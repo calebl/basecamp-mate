@@ -53,6 +53,9 @@
   release announcement, and only on the Message Board (below). Otherwise the only thing that
   posts is the explicit `sync.py reply` command below, run by the relaying agent to
   answer a captain question where it was asked: a comment on the card, or a line in the chat.
+  The one exception is the agent's own answer by the other way: with inbox delivery to a
+  firstmate home, an answer firstmate records with `fm-inbox.sh reply <note id>` on a
+  Basecamp note is posted by the run through that same `reply` (see "Inbox replies" below).
   Two more explicit commands post, both opt-in: `sync.py ask` (a new chat line for the
   owner) and `sync.py answer` (a check-in answer). The sync run never calls either, nor
   the to-do commands or `sync.py post-message` (below).
@@ -265,6 +268,22 @@
   run; it never fails the sync. `pending-comments.jsonl` stays the record either way,
   and a home without `inbox` keeps the file-plus-wake-check flow unchanged. With
   `init --inbox` the wake check watches only FAILED lines, since each note is its own wake.
+- Inbox replies: with inbox delivery to a firstmate home (not the Infinitary target),
+  each run reads, read-only, the replies firstmate recorded with `fm-inbox.sh reply <note
+  id>` (`<fm_home>/state/inbox/.replies/<note id>`, and the note's `request_id`), in
+  their sequence order after a cursor in `inbox-replies.json`; nothing of the mate app is
+  read. A reply to a note inbox delivery made for one of this home's records is posted
+  with `reply` on that record's recording, exactly as `sync.py reply --recording` would
+  post it (a line in the chat or Ping, or a comment on the card, to-do, message or thread)
+  and its read boost taken off. Only the records whose note names `reply` are posted: a
+  chat or Ping line, a mention, or a card, message, to-do or thread comment. A check-in,
+  request, boost or any other kind is logged and skipped (its answer is `answer`, `todo
+  comment` or another command), and so is a reply to any other note (the mate app's, a
+  terminal note, another home's). A recording `reply` already answered is skipped, and a
+  reply posted this way is in `reply`'s state, so a later `sync.py reply` on it posts
+  nothing: either way posts once. The first run records where the replies end and posts
+  none of them. A failed post is logged as `FAILED inbox reply to note <id>` once and
+  retried every run until it posts, without holding up later replies; a dry run logs only.
 - Session alert: inbox notes wake only a running firstmate session, so after a reboot
   (or a crash) nothing handles them. With `session_alert` set (and `inbox` on), each minute
   the run reads the inbox delivery's firstmate home, read-only: line 1 of
