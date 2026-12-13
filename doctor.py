@@ -457,7 +457,9 @@ class Doctor:
         else:
             who = WHO_MAY.get(opts.get("deciders", "captain") if isinstance(opts, dict) else "captain", "the captain")
             self.ok(f"Infinitary's own cards ({', '.join(map(str, types))}) are mirrored as Basecamp to-dos; {who}'s "
-                    "check of a step presses that button; secrets and sign-in cards never are mirrored")
+                    "check of a step, or comment naming its button, presses that button; other comments from the "
+                    "captain or an operator go to the card's thread, and its replies come back; secrets and sign-in "
+                    "cards never are mirrored")
 
     def main(self, home=None, config=None):
         self.out("basecamp-mate doctor")

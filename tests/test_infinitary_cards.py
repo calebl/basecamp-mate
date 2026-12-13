@@ -2,10 +2,13 @@
 the captain, which cards are left out, closing by stored id, a not_found about one mirror only, Infinitary not answering,
 a card list cut short, a dry run, its config and `init --infinitary-cards`, doctor's line, and the agent's to-do commands
 and readers leaving the mirrors alone; and pressing: the buttons as steps, who may press, the press recorded before it
-is made and made at most once per version, checks judged by Basecamp's own times, refusals, and redraws.
+is made and made at most once per version, checks judged by Basecamp's own times, refusals, and redraws; and comments: a
+comment naming exactly one button pressed through the same path, any other sent to the card's thread, and the thread's
+replies brought back as comments.
 
-infinitary-axi and the basecamp CLI are stubbed: the stub answers `card list` and `card show`, records each `card act`
-without running anything, and fails the test on `card reply` or `card close`. Nothing reaches a real Infinitary.
+infinitary-axi and the basecamp CLI are stubbed: the stub answers `card list`, `card show` and `card thread`, records
+each `card act` and `card reply` without running anything, and fails the test on `card close`. Nothing reaches a real
+Infinitary.
 """
 import json, os, shutil, sys, tempfile, unittest
 from types import SimpleNamespace
@@ -45,9 +48,10 @@ def fm(n, **kw):
 
 
 class CardStub(AxiStub, NotifStub):
-    """AxiStub's `note`, NotifStub's Basecamp, infinitary-axi's two card reads (`card list`, `card show`) and its press
-    (`card act`), recorded and never run anywhere; `card reply` and `card close` fail the test. Basecamp also answers
-    the steps' verbs (create with its created_at, uncomplete, delete), `todos update` and each step's events."""
+    """AxiStub's `note`, NotifStub's Basecamp, infinitary-axi's three card reads (`card list`, `card show`, `card
+    thread`), its press (`card act`) and its reply (`card reply`), recorded and never run anywhere; `card close` fails the
+    test. Basecamp also answers the steps' verbs (create with its created_at, uncomplete, delete), `todos update` and
+    each step's events."""
 
     def __init__(self):
         super().__init__()
@@ -62,6 +66,10 @@ class CardStub(AxiStub, NotifStub):
         self.act_answer = None  # None: pressed (exit 0); a string: what a refusal prints (exit 1); an exception: raised
         self.step_at = "2026-12-13T10:00:00Z"  # Basecamp's created_at for each step `subtasks create` makes
         self.events = {}  # step id -> its events, as /recordings/<id>/events.json lists them
+        self.sent = []  # each `card reply`: [card, "--json", "--", words]
+        self.reply_answer = None  # None: sent (exit 0); a string: what a refusal prints (exit 1); an exception: raised
+        self.threads = {}  # card id -> its thread's replies, as `card thread` lists them
+        self.thread_count = None  # `card thread`'s "count", else "<n> of <n>" ("0 replies" when there are none)
 
     def __call__(self, cmd, **kw):
         if cmd[0] == AXI and cmd[1] == "card" and cmd[2] == "act":
@@ -71,6 +79,14 @@ class CardStub(AxiStub, NotifStub):
             if self.act_answer is not None:
                 return SimpleNamespace(stdout=self.act_answer, stderr="", returncode=1)
             return SimpleNamespace(stdout=json.dumps({"pressed": cmd[4]}), stderr="", returncode=0)
+        if cmd[0] == AXI and cmd[1] == "card" and cmd[2] == "reply":
+            assert cmd[4:6] == ["--json", "--"] and len(cmd) == 7, cmd
+            self.sent.append(cmd[3:])
+            if isinstance(self.reply_answer, BaseException):
+                raise self.reply_answer
+            if self.reply_answer is not None:
+                return SimpleNamespace(stdout=self.reply_answer, stderr="", returncode=1)
+            return SimpleNamespace(stdout=json.dumps({"replied": cmd[3]}), stderr="", returncode=0)
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
@@ -79,7 +95,7 @@ class CardStub(AxiStub, NotifStub):
                 self.calls.append(core)
                 return SimpleNamespace(stdout=json.dumps(answer), stderr="", returncode=0 if answer["ok"] else 1)
         if cmd[0] == AXI and cmd[1] == "card":
-            assert cmd[2] in ("list", "show"), f"a card command that changes a card was run: {cmd}"
+            assert cmd[2] in ("list", "show", "thread"), f"a card command that changes a card was run: {cmd}"
             self.card_calls.append(cmd[2:])
             if isinstance(self.card_axi, Exception):
                 raise self.card_axi
@@ -87,12 +103,17 @@ class CardStub(AxiStub, NotifStub):
                 return SimpleNamespace(stdout=self.card_axi, stderr="", returncode=1)
             if cmd[2] == "list" and self.list_answer is not None:
                 return SimpleNamespace(stdout=self.list_answer, stderr="", returncode=0)
-            if cmd[2] == "list":
+            if cmd[2] == "thread":
+                assert cmd[4:] == ["--json"], cmd
+                replies = self.threads.get(cmd[3], [])
+                out = {"replies": replies,
+                       "count": self.thread_count or (f"{len(replies)} of {len(replies)}" if replies else "0 replies")}
+            elif cmd[2] == "list":
                 assert cmd[3:] == ["--json"], cmd
                 listed = [{k: c[k] for k in ("id", "kind", "title", "from")} for c in self.cards.values()
                           if c["id"] not in self.hidden]
                 out = {"cards": listed, "count": self.count or f"{len(listed)} of {len(listed)}"}
-            else:
+            else:  # show
                 assert cmd[4:] == ["--full", "--json"], cmd
                 if cmd[3] not in self.cards:
                     return SimpleNamespace(stdout=f"error: No card {cmd[3]}\ncode: REFUSED\nhelp[1]: infinitary-axi card list\n",
@@ -174,7 +195,10 @@ class Mirror(Base):
         self.assertIn("Which home keeps the backlog?", desc)
         self.assertIn("From your first mate, as a card in Infinitary (13 replies in its thread).", desc)
         self.assertIn("To answer, check one of its steps: basecamp-mate presses that button in Infinitary", desc)
-        self.assertIn("Only the captain's check counts", desc)
+        self.assertIn("A comment that is exactly a step's button name (for example “Not now”) presses it too. Only the "
+                      "captain's check or comment counts", desc)
+        self.assertIn("To answer in words, comment here: the captain's or an operator's comment is sent to the card's "
+                      "thread in Infinitary", desc)
         rec = self.todos()[KEY]
         self.assertEqual({k: rec[k] for k in ("type", "card", "card_kind", "version", "title", "drawn")},
                          {"type": "infinitary-card", "card": FM["id"], "card_kind": "fm", "version": "fdc8/7218",
@@ -363,7 +387,9 @@ PICK_KEY = "infinitary-card-" + PICK["id"]
 ACT = lambda action, version="v1/a": [PICK["id"], action, "--version", version, "--json"]  # noqa: E731
 
 
-class Press(Base):
+class Picked(Base):
+    """PICK mirrored, with an operator and a participant listened to."""
+
     def setUp(self):
         super().setUp()
         self.stub.cards = {PICK["id"]: PICK}
@@ -383,6 +409,8 @@ class Press(Base):
     def unchecked(self):
         return [c[2] for c in self.stub.made("subtasks uncomplete")]
 
+
+class Press(Picked):
     def test_the_buttons_are_steps_assigned_to_the_captain(self):
         self.assertEqual([c[3:] for c in self.stub.made("subtasks create")],
                          [["Merge it (recommended)", "--assignees", str(CAPTAIN)], ["Wait", "--assignees", str(CAPTAIN)]])
@@ -623,6 +651,318 @@ class Buttons(Base):
         self.assertIn(f"infinitary cards: {KEY}: working again", self.log())
 
 
+class Comments(Picked):
+    """A comment on a mirror: exactly one button's name presses it through the press path; any other words from the
+    captain or an operator go to the card's thread with `card reply`."""
+
+    def say(self, text, who=CAPTAIN, at="2026-12-13T10:05:00Z", name="Cap", content=None):
+        """`who` comments `text` on the mirror's to-do at `at` (Basecamp's time); returns the comment's id."""
+        cid = 9000 + sum(len(v) for v in self.stub.comments.values())
+        self.stub.comments.setdefault(str(self.tid), []).append(
+            {"id": cid, "creator": {"id": who, "name": name}, "content": content or f"<div>{text}</div>",
+             "created_at": at, "app_url": f"https://x/todos/{self.tid}#c{cid}"})
+        return cid
+
+    def notes(self):
+        """The bridge's own comments on the mirror's to-do."""
+        return [c["content"] for c in self.stub.comments.get(str(self.tid), []) if c["creator"]["id"] == ACTING]
+
+    def boosted(self):
+        return self.stub.posted()
+
+    def test_a_comment_naming_one_button_presses_it_like_a_check_and_checks_its_step(self):
+        cid = self.say("  merge IT ")  # trimmed, case-insensitive
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        self.assertEqual(self.stub.sent, [])
+        p = self.rec()["press"]
+        self.assertEqual({k: p[k] for k in ("state", "action", "step", "by", "role", "checked_at", "comment", "told")},
+                         {"state": "pressed", "action": "merge", "step": self.step("merge"), "by": CAPTAIN,
+                          "role": "captain", "checked_at": "2026-12-13T10:05:00Z", "comment": cid, "told": True})
+        # The step is checked so the to-do shows the answer; nothing was checked, so nothing is unchecked.
+        self.assertEqual(self.stub.made("subtasks complete"), [["subtasks", "complete", str(self.step("merge"))]])
+        self.assertEqual(self.unchecked(), [])
+        self.assertEqual(self.notes(), ["Pressed “Merge it (recommended)” in Infinitary, as Cap asked in a comment."])
+        self.assertNotIn("answering", self.rec())
+        # Another run reads nothing new: the comment is never pressed or sent again, nor the bridge's own note.
+        self.poll()
+        self.assertEqual((len(self.stub.acts), self.stub.sent, len(self.notes())), (1, [], 1))
+
+    def test_the_steps_title_with_recommended_names_the_button_too(self):
+        self.say("Merge it (recommended)")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+
+    def test_any_other_comment_goes_to_the_cards_thread_once_and_is_boosted(self):
+        cid = self.say("Merge it, but rebase first", content="<div>Merge it, but rebase first<br>Thanks</div>")
+        self.poll()
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual(self.stub.sent, [[PICK["id"], "--json", "--", "Merge it, but rebase first\nThanks"]])
+        self.assertEqual(self.boosted(), [(str(cid), behaviors.SENT)])
+        self.assertEqual(self.notes(), [])
+        self.assertIn(f"sent comment {cid} by Cap (captain) to card {PICK['id']}'s thread", self.log())
+
+    def test_a_comment_naming_more_than_one_button_is_never_guessed_and_goes_to_the_thread(self):
+        twin = dict(PICK, id="card-fm-10-twin", actions=[{"id": "go-a", "label": "Go"}, {"id": "go-b", "label": "go"}])
+        self.stub.cards = {twin["id"]: twin}
+        self.poll()
+        self.tid = self.todos()["infinitary-card-" + twin["id"]]["todo"]
+        self.say("GO")
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual(self.stub.sent, [[twin["id"], "--json", "--", "GO"]])
+
+    def test_a_comment_only_like_a_button_is_words_not_a_press(self):
+        for text in ("Merge it.", "merge", "Wait please"):
+            self.say(text)
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual([s[3] for s in self.stub.sent], ["Merge it.", "merge", "Wait please"])
+
+    def test_a_participants_comment_presses_and_sends_nothing(self):
+        self.say("Merge it", who=PARTNER, name="Pat")
+        self.say("Looks good to me", who=PARTNER, name="Pat", at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent), ([], []))
+        self.assertEqual(sorted(self.notes()), [
+            "Only the captain can answer this card from Basecamp, so Pat's comment “Merge it” pressed nothing in "
+            "Infinitary.",
+            "Only the captain or an operator's comment reaches this card in Infinitary, so Pat's comment was not sent."])
+        self.assertNotIn("press", self.rec())
+
+    def test_an_operators_words_are_sent_but_a_button_presses_only_when_deciders_says_so(self):
+        self.say("Please wait for CI", who=OP, name="Op")
+        self.say("Merge it", who=OP, name="Op", at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertEqual([s[3] for s in self.stub.sent], ["Please wait for CI"])
+        self.assertEqual(self.stub.acts, [])
+        self.assertIn("Only the captain can answer this card from Basecamp, so Op's comment “Merge it” pressed nothing",
+                      self.notes()[-1])
+        self.cfg(infinitary_cards={"deciders": "operators"})
+        self.say("Wait", who=OP, name="Op", at="2026-12-13T10:07:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("wait")])
+        self.assertEqual(self.rec()["press"]["role"], "operator")
+
+    def test_a_comment_timed_before_the_versions_steps_presses_nothing(self):
+        self.say("Merge it", at="2026-12-13T09:59:00Z")
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent), ([], []))
+        self.assertEqual(self.notes(), ["Cap wrote “Merge it” at 2026-12-13T09:59:00Z, before this version of the card's "
+                                        "steps were made, so nothing was pressed."])
+
+    def test_the_earliest_of_a_comment_and_a_check_wins(self):
+        self.stub.check(self.step("wait"), at="2026-12-13T10:06:00Z", name="Cap")
+        self.say("Merge it", at="2026-12-13T10:05:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        self.assertEqual(self.unchecked(), [str(self.step("wait"))])
+        self.assertIn("Cap asked for “Merge it (recommended)” in a comment first, so that is the answer pressed; Cap's "
+                      "check of “Wait” was undone.", self.notes())
+        # And the other way round: a check before the comment wins, and the comment presses nothing.
+        self.setUp()
+        self.stub.check(self.step("wait"), at="2026-12-13T10:05:00Z", name="Cap")
+        self.say("Merge it", at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("wait")])
+        self.assertIn("Cap checked “Wait” first, so that is the answer pressed; Cap's comment “Merge it” pressed nothing.",
+                      self.notes())
+        self.assertEqual(self.stub.sent, [])
+
+    def test_once_this_version_was_pressed_a_button_comment_presses_nothing(self):
+        self.stub.check(self.step("wait"))
+        self.poll()
+        self.say("Merge it", at="2026-12-13T10:08:00Z")
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent), ([ACT("wait")], []))
+        self.assertEqual(self.notes()[-1], "This version of the card already had its one press (“Wait”), so Cap's comment "
+                                           "“Merge it” pressed nothing.")
+
+    def test_naming_the_message_box_button_presses_and_sends_nothing(self):
+        self.say("I'll answer in the message box")
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent), ([], []))
+        self.assertEqual(self.notes(), ["“I'll answer in the message box” is not pressed from Basecamp, so Cap's comment "
+                                        "pressed nothing and was not sent. To answer in words, comment them: they go to "
+                                        "the card's thread."])
+
+    def test_always_allow_is_never_pressed_by_a_comment_unless_offered(self):
+        self.stub.cards = {INTEGRATION["id"]: INTEGRATION}
+        self.cfg(infinitary_cards={"types": ["integration"]})
+        self.poll()
+        self.tid = self.todos()["infinitary-card-" + INTEGRATION["id"]]["todo"]
+        self.say("always allow")
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent), ([], []))
+        self.assertTrue(self.notes()[-1].startswith("“Always allow” is not pressed from Basecamp"))
+        self.say("Only this time", at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [[INTEGRATION["id"], "allow-once:d38d", "--version", "aaaa/bbbb", "--json"]])
+
+    def test_on_a_card_with_questions_every_comment_goes_to_the_thread(self):
+        asks = fm(8, questions=[{"name": "home", "label": "Which home?"}])
+        self.stub.cards = {asks["id"]: asks}
+        self.poll()
+        self.tid = self.todos()["infinitary-card-" + asks["id"]]["todo"]
+        self.say("Not now")
+        self.say("The first home", at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertEqual(self.stub.acts, [])
+        self.assertEqual([s[3] for s in self.stub.sent], ["Not now", "The first home"])
+
+    def test_a_refused_or_failed_reply_is_a_comment(self):
+        self.stub.reply_answer = "error: No card card-fm-9-pick\ncode: REFUSED\n"
+        self.say("Hold on")
+        self.poll()
+        self.assertTrue(self.notes()[-1].startswith("Infinitary refused Cap's comment for the card's thread, so it was not "
+                                                    "sent"))
+        self.assertNotIn("FAILED", self.log())
+        self.stub.reply_answer = "error: Infinitary is not open\ncode: NO_CHANNEL\n"
+        self.say("Hold on, really", at="2026-12-13T10:06:00Z")
+        self.poll()
+        self.assertTrue(self.notes()[-1].startswith("basecamp-mate could not send Cap's comment to the card's thread"))
+        self.assertIn("FAILED infinitary cards: " + PICK_KEY, self.log())
+        self.assertEqual(len(self.stub.sent), 2)  # each tried once, never again
+        self.poll()
+        self.assertEqual(len(self.stub.sent), 2)
+        self.assertEqual(self.boosted(), [])
+
+    def test_a_run_that_stops_while_sending_never_sends_again(self):
+        self.say("Hold on")
+        self.stub.reply_answer = Crash()
+        with self.assertRaises(Crash):
+            self.poll()
+        self.assertEqual(len(self.rec()["answering"]), 1)  # recorded before it was sent
+        self.stub.reply_answer = None
+        self.poll()
+        self.poll()
+        self.assertEqual(len(self.stub.sent), 1)
+        self.assertEqual(self.notes(), ["basecamp-mate stopped while handling Cap's comment, so it may not have reached "
+                                        "the card in Infinitary. Check the card there."])
+        self.assertNotIn("answering", self.rec())
+
+    def test_a_run_that_stops_while_pressing_for_a_comment_never_presses_again(self):
+        self.say("Merge it")
+        self.stub.act_answer = Crash()
+        with self.assertRaises(Crash):
+            self.poll()
+        self.stub.act_answer = None
+        self.poll()
+        self.assertEqual(self.stub.acts, [ACT("merge")])
+        self.assertEqual(self.rec()["press"]["state"], "unknown")
+        self.assertEqual(self.notes(), ["The press of “Merge it (recommended)” may not have gone through. Check the card in "
+                                        "Infinitary."])
+        self.assertEqual(self.unchecked() + [c for c in self.stub.calls if c[:2] == ["subtasks", "complete"]], [])
+
+    def test_a_comment_with_no_words_presses_and_sends_nothing(self):
+        self.say("", content='<div><bc-attachment sgid="x"></bc-attachment></div>')
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent, self.notes()), ([], [], []))
+
+    def test_a_mirror_made_before_comments_were_read_sends_none_of_its_old_ones(self):
+        self.say("Merge it")
+        self.say("Old words")
+        with open(os.path.join(self.cfgdir, "todos.json")) as f:
+            todos = json.load(f)
+        todos[PICK_KEY].pop("comment_cursor")
+        with open(os.path.join(self.cfgdir, "todos.json"), "w") as f:
+            json.dump(todos, f)
+        self.poll()
+        self.assertEqual((self.stub.acts, self.stub.sent), ([], []))
+        self.assertIn("comments on todo", self.log())
+        self.say("New words", at="2026-12-13T10:09:00Z")
+        self.poll()
+        self.assertEqual([s[3] for s in self.stub.sent], ["New words"])
+
+    def test_a_dry_run_sends_and_presses_nothing(self):
+        self.say("Merge it")
+        self.say("Hello", at="2026-12-13T10:06:00Z")
+        self.poll(dry=True)
+        self.assertEqual((self.stub.acts, self.stub.sent, self.notes()), ([], [], []))
+        self.assertIn(f"dry infinitary cards: {PICK_KEY}: send comment", self.log())
+        self.assertEqual(self.rec()["comment_cursor"], 0)
+
+    def test_words_that_start_with_a_dash_are_sent_as_words(self):
+        self.say("-1 to merging")
+        self.poll()
+        self.assertEqual(self.stub.sent, [[PICK["id"], "--json", "--", "-1 to merging"]])
+
+
+# The replies in PICK's thread when it was mirrored ("13 replies").
+OLD = [{"who": "captain" if n % 2 else "firstmate", "at": f"2026-12-12T03:{n:02d}:00.000Z", "text": f"old {n}"}
+       for n in range(13)]
+
+
+class ThreadBack(Picked):
+    """The card's new thread replies come back as comments on its mirror, posted by the agent's login."""
+
+    def grow(self, *replies, count=None):
+        """The card's thread gets `replies`; `card show` counts them (or says `count`)."""
+        self.stub.threads[PICK["id"]] = OLD + list(replies)
+        self.stub.cards[PICK["id"]] = dict(PICK, thread=count or f"{len(OLD) + len(replies)} replies")
+
+    def threads_read(self):
+        return [c for c in self.stub.card_calls if c[0] == "thread"]
+
+    def comments_made(self):
+        return [c["content"] for c in self.stub.comments.get(str(self.tid), [])]
+
+    def test_a_new_reply_comes_back_once_and_the_captains_own_never(self):
+        self.assertEqual(self.rec()["thread_seen"], 13)  # what the card had when mirrored is not brought back
+        self.poll()
+        self.assertEqual(self.threads_read(), [])  # `card show` counts nothing new: the thread is not read
+        self.grow({"who": "captain", "at": "2026-12-13T10:05:00.000Z", "text": "Merge it, but rebase first"},
+                  {"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Rebased; merging now."})
+        self.poll()
+        self.poll()
+        [back] = self.comments_made()
+        self.assertTrue(back.startswith("Your first mate replied in the card's thread in Infinitary (2026-12-13 "), back)
+        self.assertTrue(back.endswith(":\n\nRebased; merging now."), back)
+        self.assertEqual(self.rec()["thread_seen"], 15)
+        self.assertEqual(len(self.threads_read()), 1)
+        self.assertEqual(self.stub.sent, [])  # the agent's own comment is never sent back to the card
+
+    def test_a_thread_cut_short_brings_nothing_back(self):
+        self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Done."})
+        self.stub.thread_count = "10 of 14"
+        self.poll()
+        self.poll()
+        self.assertEqual(self.comments_made(), [])
+        self.assertEqual(self.log().count("thread holds only some of its replies"), 1)
+        self.stub.thread_count = None
+        self.poll()
+        self.assertEqual(len(self.comments_made()), 1)
+
+    def test_a_failed_post_is_brought_back_next_run(self):
+        self.grow({"who": "crewmate", "at": "2026-12-13T10:06:00.000Z", "text": "CI is green."})
+        self.stub.fail.add("comments create")
+        self.poll()
+        self.assertEqual(self.rec()["thread_seen"], 13)
+        self.stub.fail.clear()
+        self.poll()
+        self.assertEqual([c.split(" (")[0] for c in self.comments_made()],
+                         ["A crewmate replied in the card's thread in Infinitary"])
+        self.assertEqual(self.rec()["thread_seen"], 14)
+
+    def test_a_mirror_without_a_thread_count_learns_it_without_posting(self):
+        with open(os.path.join(self.cfgdir, "todos.json")) as f:
+            todos = json.load(f)
+        todos[PICK_KEY].pop("thread_seen")
+        with open(os.path.join(self.cfgdir, "todos.json"), "w") as f:
+            json.dump(todos, f)
+        self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Done."})
+        self.poll()
+        self.assertEqual(self.comments_made(), [])
+        self.assertEqual(self.rec()["thread_seen"], 14)
+
+    def test_a_dry_run_brings_nothing_back(self):
+        self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Done."})
+        self.poll(dry=True)
+        self.assertEqual(self.comments_made(), [])
+        self.assertEqual(self.rec()["thread_seen"], 13)
+
+
 class OnlyTheTimerPresses(unittest.TestCase):
     def test_no_mcp_action_reaches_card_act(self):
         import mcp_server
@@ -634,6 +974,10 @@ class OnlyTheTimerPresses(unittest.TestCase):
         sources = {n: open(os.path.join(here, n)).read() for n in os.listdir(here) if n.endswith(".py")}
         self.assertEqual(sorted(n for n, s in sources.items() if '"act"' in s), ["tools.py"])
         self.assertEqual(sorted(n for n, s in sources.items() if "infinitary_act(" in s), ["behaviors.py", "tools.py"])
+        # A comment reaches a card's thread the same way only: from the timer's bridge, never an MCP action.
+        self.assertEqual(sorted(n for n, s in sources.items() if "infinitary_reply(" in s), ["behaviors.py", "tools.py"])
+        self.assertEqual(sorted(n for n, s in sources.items() if '"card", "reply"' in s), ["tools.py"])
+        self.assertEqual([n for n, s in sources.items() if '"card", "close"' in s], [])  # nothing ever closes a card
         self.assertNotIn("infinitary", sources["mcp_server.py"].split("ACTIONS = {", 1)[1].split("\n}\n", 1)[0].lower())
 
 
@@ -698,6 +1042,7 @@ class LeftAlone(Base):
         self.assertEqual(self.stub.made("todos complete") + self.stub.made("comments create"), [])
 
     def test_comments_and_boosts_on_a_mirror_are_not_relayed(self):
+        # Never a record for the agent: the bridge alone reads a mirror's comments, and sends the captain's to the card.
         self.stub.comments[str(self.tid)] = [comment(901, content="<p>Do the first one</p>")]
         self.stub.readings = {"unreads": [note(30, "Comment", thread=self.tid, anchor=901)], "reads": []}
         self.stub.my_boosts = [my_boost(70, self.tid, "Todo", parent={"id": 66, "type": "Todoset"}, content="yes")]
@@ -705,7 +1050,7 @@ class LeftAlone(Base):
         self.sync().read_todo_comments()  # the decision to-do sweep too
         self.assertEqual([r for r in self.pending() if r.get("kind") in ("todo-comment", "boost", "unmonitored",
                                                                            "thread-comment", "mention")], [])
-        self.assertFalse([c for c in self.stub.calls if c[:2] == ["comments", "list"] and c[2] == str(self.tid)])
+        self.assertEqual(self.stub.sent, [[FM["id"], "--json", "--", "Do the first one"]])
         self.assertIn(f"Comment on todo {self.tid}, which mirrors an Infinitary card: not relayed", self.log())
         self.assertEqual(self.stub.marked, [["30"]])  # handled: marked read
 
@@ -812,11 +1157,13 @@ class Doctor(unittest.TestCase):
             json.dump(dict(cfg, todos={}, infinitary_cards={}), f)
         problems, text = self.check()
         self.assertEqual(problems, 0)
-        self.assertIn("✓ Infinitary's own cards (fm) are mirrored as Basecamp to-dos; the captain's check of a step "
-                      "presses that button", text)
+        self.assertIn("✓ Infinitary's own cards (fm) are mirrored as Basecamp to-dos; the captain's check of a step, or "
+                      "comment naming its button, presses that button; other comments from the captain or an operator "
+                      "go to the card's thread, and its replies come back", text)
         with open(self.inf_config, "w") as f:
             json.dump(dict(cfg, todos={}, infinitary_cards={"deciders": "operators"}), f)
-        self.assertIn("the captain or an operator's check of a step presses", self.check()[1])
+        self.assertIn("the captain or an operator's check of a step, or comment naming its button, presses",
+                      self.check()[1])
         with open(self.inf_config, "w") as f:
             json.dump(dict(cfg, todos={}, infinitary_cards={}), f)
         with open(os.path.join(self.cfgdir, "infinitary-cards.json"), "w") as f:

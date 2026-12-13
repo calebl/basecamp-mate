@@ -286,23 +286,33 @@
   retried every run until it posts, without holding up later replies; a dry run logs only.
 - Infinitary card mirror: with `infinitary_cards` set (and the Infinitary target), each run
   reads Infinitary's open cards with `infinitary-axi card list`, and each new or mirrored card
-  with `card show --full`. Only the card types the config names are mirrored; a secrets card
-  or one whose buttons are a sign-in never is. Its one change in Infinitary is
-  `card act <card> <button> --version <version>`, run only from the timer (no MCP action or
-  agent command reaches it), at most once per card version, and only for a step on the
-  mirror's to-do that the captain (or, with `"deciders": "operators"`, an operator)
-  checked after that version's steps were made, by Basecamp's own event times. The press is
-  recorded before it is made, so a run that stops in between never presses again. It never
-  runs `card reply` or `card close`. "Always allow" is offered only with `"always_allow":
-  true`, and a card with questions gets no steps. Its Basecamp writes are a to-do per
-  mirrored card, assigned to the captain, where `todos` (or its own `list` and `project`)
-  says, with a step per offered button, assigned to the captain; a comment saying how a press
-  went; unchecking a step that may not press (anyone else's check, the agent's own, one
-  timed before its version, a later one than the winning check, or a press that was refused,
-  failed or may not have gone through) with a comment; when the card changes, the to-do's
-  title and description, one comment, its old steps deleted and new ones made; and, once the
-  card closes in Infinitary, one comment on that to-do and its completion. Every write uses
-  the to-do and step ids stored in `todos.json`, never a text match. A card counts as
+  with `card show --full`, and a mirrored card's thread with `card thread` when `card show`
+  counts new replies. Only the card types the config names are mirrored; a secrets card
+  or one whose buttons are a sign-in never is. Its two changes in Infinitary, both run only
+  from the timer (no MCP action or agent command reaches them), are:
+  `card act <card> <button> --version <version>`, at most once per card version, and only
+  for a step on the mirror's to-do that the captain (or, with `"deciders": "operators"`, an
+  operator) checked, or a comment of theirs whose whole text (trimmed, case-insensitive) is
+  exactly that step's button label, made after that version's steps were made, by
+  Basecamp's own times; and `card reply <card> --json -- <words>`, once per comment, for
+  any other comment the captain or an operator wrote on the mirror's to-do (never anyone
+  else's, nor the agent's own). A comment naming no button, or more than one, is never
+  pressed; one naming a button that is no step presses and sends nothing. The press, and the
+  comments being answered, are recorded before acting, so a run that stops in between never
+  presses or sends again. It never runs `card close`. "Always allow" is offered only with
+  `"always_allow": true`, and a card with questions gets no steps. Its Basecamp writes are a
+  to-do per mirrored card, assigned to the captain, where `todos` (or its own `list` and
+  `project`) says, with a step per offered button, assigned to the captain; a comment saying
+  how a press went, and checking the step of a button a comment pressed; unchecking a step
+  that may not press (anyone else's check, the agent's own, one timed before its version, a
+  later one than the winning check, or a press that was refused, failed or may not have gone
+  through) with a comment, and a comment answering a comment that presses or sends nothing;
+  a "Sent to card ✅" boost on a comment sent to the thread, or a comment saying it did not
+  reach it; each new thread reply, except the captain's own, as a comment; when the card
+  changes, the to-do's title and description, one comment, its old steps deleted and new
+  ones made; and, once the card closes in Infinitary, one comment on that to-do and its
+  completion. Every write uses the to-do and step ids stored in `todos.json`, never a text
+  match. A card counts as
   closed only when a whole card list leaves it out and `card show` answers "No card". Every
   5 minutes each open mirror's to-do is read back by its id, and again before a press;
   completed, trashed, archived or not_found closes that mirror alone and presses nothing.
