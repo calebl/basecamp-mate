@@ -531,7 +531,7 @@ class Note(unittest.TestCase):
         self.assertEqual(rid, f"basecamp-step-request-{STEP}-1")
         self.assertIn("Basecamp card step assigned to you by the captain, a request: 'Review PR #12'", body)
         self.assertIn("a step on card 'Fix the import' (https://x/cards/900), which is not yours", body)
-        self.assertIn(f"sync.py todo complete --todo request-{STEP}", body)
+        self.assertIn(f"basecamp-mate todo complete --todo request-{STEP}", body)
         rid, body = behaviors.inbox_note(dict(rec, kind="step-request-closed", reason="unassigned"), 1, PROJECT)
         self.assertIn(f"Basecamp card step request 'Review PR #12' (request-{STEP}) no longer assigned to you", body)
         rid, body = behaviors.inbox_note({"kind": "todo-comment", "key": f"request-{STEP}", "comment": 5, "request": True,

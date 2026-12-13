@@ -30,7 +30,7 @@ killed run, a stopped timer or a removed config stops blocking within 10 minutes
 claim whose config is gone is removed. Checking and claiming are one step under a lock, so
 two homes starting together cannot both claim. A dry run checks and claims nothing.
 
-`basecamp-mate status` (`sync.py status`) lists every claim, live or stale, what it
+`basecamp-mate status` (`python3 sync.py status`) lists every claim, live or stale, what it
 watches and with which login, the live claims it overlaps, and any `sync.py` process
 running (from `/proc`) whose config holds no claim. To run two homes on the same thing on
 purpose, set `"allow_duplicate": true` in the config (or pass `--allow-duplicate` to one

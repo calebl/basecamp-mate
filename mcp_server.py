@@ -43,8 +43,8 @@ INSTRUCTIONS = (
 # How the shipped defaults' commands map to these actions, said before the home's defaults in `guide`.
 DEFAULTS_KEY = """# This home's Basecamp defaults
 
-These are written for a firstmate home with a shell. For you, `python3 SYNC/sync.py <command> C
---<flag> <value>` (or `sync.py <command> ...`) means the basecamp-mate action of the same name,
+These are written for a firstmate home with a shell. For you, `basecamp-mate <command> C
+--<flag> <value>` (or `python3 SYNC/sync.py <command> ...`, the same) means the basecamp-mate action of the same name,
 with spaces and hyphens as underscores (`todo complete` is `todo_complete`, `post-message` is
 `post_message`), and each `--<flag>` as the parameter of the same name, hyphens as underscores;
 `--body-file <file>` is the `body` parameter, holding the text itself, and `--subtask` is

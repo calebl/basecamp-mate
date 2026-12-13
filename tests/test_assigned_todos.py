@@ -441,7 +441,7 @@ class Note(unittest.TestCase):
         self.assertEqual(rid, "basecamp-todo-request-42-1")
         self.assertIn("assigned to you by the captain, a request: 'Rotate keys'", body)
         self.assertIn("captain work", body)
-        self.assertIn("sync.py todo complete --todo request-42", body)
+        self.assertIn("basecamp-mate todo complete --todo request-42", body)
         _, body = behaviors.inbox_note({"kind": "todo-request", "key": "request-42", "todo": 42, "captain": False,
                                         "author": {"id": PARTNER, "name": "Pat"}}, "1", "2")
         self.assertIn("by Pat (not the captain)", body)
@@ -637,7 +637,7 @@ class Scheduled(AssignBase):
         _, body = behaviors.inbox_note(rec, "1", "2")
         self.assertIn("next occurrence of a repeating to-do, asked for by the captain", body)
         self.assertIn(", due 2026-10-25, repeating every week on Sunday:", body)
-        self.assertIn("Basecamp owns the date and may move it (sync.py todo show --todo request-43", body)
+        self.assertIn("Basecamp owns the date and may move it (basecamp-mate todo show --todo request-43", body)
         self.assertIn("Basecamp makes the next occurrence, which arrives as a new request", body)
         self.assertNotIn("not before", body)  # when to do it is the home's defaults, not the note's
         _, body = behaviors.inbox_note(dict(rec, repeats=None, follows=None), "1", "2")

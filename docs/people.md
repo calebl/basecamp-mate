@@ -55,7 +55,7 @@ themselves and to account admins; everyone else sees it masked (`r••••@�
 the agent's login is an account admin, a domain matches no one and an email passed to
 `--operator` or `--listen-to` matches no one (`init` says why). Operators and people need
 not be on the project: `init` looks a person it cannot find there up among the account's
-people, and `sync.py access` lists them like anyone else. `"project": true` and the
+people, and `basecamp-mate access` lists them like anyone else. `"project": true` and the
 named lists are keyed on person ids, which every login sees. `init` warns, and `doctor`
 flags, domains that can admit nobody. The project's people are read once a run, only when
 someone not named writes, and kept in `participants.json`, whose last list stands in when
@@ -68,7 +68,7 @@ the last company read for each person, and that stands in when a read fails. Whe
 none to fall back on, the company admits no one it cannot check, and that person gets no
 automatic reply either (a person with an unknown company is not known to be blocked).
 
-`sync.py access --home <home> --config <config.json>` prints who gets through, and where:
+`basecamp-mate access --home <home> --config <config.json>` prints who gets through, and where:
 the captain, operators, people, people per project, the rules, and whether blocked senders
 get the automatic reply. It only reads (each person's name).
 
@@ -85,7 +85,7 @@ as the captain's)" or "from <name> (not the captain)"). A record **authorizes** 
 - a check-in question's instruction counts only when the captain or an operator wrote it;
 - a to-do request from the captain or an operator is captain work; a participant's is a
   request to weigh and route;
-- decision to-dos, assigned cards and `sync.py ask` mentions are still the captain's alone.
+- decision to-dos, assigned cards and `basecamp-mate ask` mentions are still the captain's alone.
 
 A config with only `captain` behaves exactly as before; its records gain only `role`.
 

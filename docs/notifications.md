@@ -24,7 +24,7 @@ own:
 
 | Notification | Reader run |
 | --- | --- |
-| a project chat in `chats`, or a chat watched with `sync.py watch` (any project of the account), has a new line | the chat reader, for that chat; an @mention of the agent there, or a Campfire reply to one of its lines (which carries no mention), is recorded even without `?` |
+| a project chat in `chats`, or a chat watched with `basecamp-mate watch` (any project of the account), has a new line | the chat reader, for that chat; an @mention of the agent there, or a Campfire reply to one of its lines (which carries no mention), is recorded even without `?` |
 | a Ping with an owner in it (with `pings` on) | the Ping reader, for that Ping |
 | a comment or @mention on a mirrored card | that card's comment and 👍 readers, also for a card whose task has left the backlog (the mirror itself leaves such a card as it is) |
 | a comment or @mention on an open tracked to-do (a decision to-do or a request) | that to-do's comment reader |
@@ -34,7 +34,7 @@ own:
 | with `"mentions": {"scope": "account"}`, a comment or @mention on a thread in another project of the account, or an @mention of the agent in a chat there | the thread reader, or the chat mention reader, as in the project (see "Mentions anywhere in the account" below) |
 | `Assignment` or `Completion` of a to-do (with `assigned_todos` on; in any project with `"scope": "account"`) | the to-do request reader, or the request's edit and closing check; the notification says who assigned or completed it |
 | any other event on a card (an `Event`: assigned, moved, edited, completed), with `assigned_cards` on, unless the card mirror made it | the card request reader, or the request's edit and closing check; an event that leaves no request stays unmonitored |
-| an `Assignment`, `Event` (a step added already assigned) or `Completion` of a card step, which subscribes to the step and links to its card (`/card_tables/cards/<card>#__recording_<step>`), with `assigned_steps` on (in any project with `"scope": "account"`) | the card step request reader, or the request's edit and closing check; a decision step `sync.py decide` put there runs its record's reader instead; with `assigned_steps` off, an owner's assignment or completion of a step is unmonitored, never read as a to-do or card |
+| an `Assignment`, `Event` (a step added already assigned) or `Completion` of a card step, which subscribes to the step and links to its card (`/card_tables/cards/<card>#__recording_<step>`), with `assigned_steps` on (in any project with `"scope": "account"`) | the card step request reader, or the request's edit and closing check; a decision step `basecamp-mate decide` put there runs its record's reader instead; with `assigned_steps` off, an owner's assignment or completion of a step is unmonitored, never read as a to-do or card |
 | a check-in `Reminder` (with `checkins` on) | the check-in reader: a faster signal than the 5-minute schedule check |
 
 Every reader of a to-do's, card's, message's or other thread's comments lists all of them
@@ -84,7 +84,7 @@ reaches the agent only when one of these holds:
 
 - it @mentions the agent, or it is a Basecamp Reply to one of the agent's comments (Basecamp
   sends both as a mention notification, though a Reply's text has no @mention): a `mention`;
-- the thread awaits an answer: a `sync.py reply --awaiting` there set a mark that has not
+- the thread awaits an answer: a `basecamp-mate reply --awaiting` there set a mark that has not
   expired, and nobody listened to has answered since. The first comment after the reply that
   set it, from anyone listened to but the agent, is relayed (`thread-comment` with `"why":
   "awaiting"`, or a `mention`) and clears the mark; so does a boost on that reply (below);
@@ -112,7 +112,7 @@ person, in the same read, is folded into that comment's record (`attachments`: `
 and `url` each) instead of being judged on its own. Chat lines, @mentions, to-do and card
 requests, completions and every other reader are unchanged; group Pings are read as below.
 
-`sync.py reply --awaiting` on a thread comment or mention sets the mark for 7 days: `threads.json` keeps, for the thread, `awaiting` with the
+`basecamp-mate reply --awaiting` on a thread comment or mention sets the mark for 7 days: `threads.json` keeps, for the thread, `awaiting` with the
 agent's comment id (none when it answered with `--boost`, and then a comment dated before
 the mark is not the answer), when it was set (`at`) and when it ends (`until`). A second
 `--awaiting` reply there while the mark is unanswered and unexpired keeps its comment and
@@ -158,7 +158,7 @@ relayed is its own `ping` record with its `attachments` and empty `text`.
 
 **Scope.** Items in other projects are another home's: they are never read, acted on or
 marked read here, except a Ping (with `pings` on), a to-do request with `"scope":
-"account"`, a line in a chat watched with `sync.py watch` (see "Chat watches" in [safety-bounds.md](safety-bounds.md)), and, with `"mentions": {"scope": "account"}`, an @mention of the agent or a
+"account"`, a line in a chat watched with `basecamp-mate watch` (see "Chat watches" in [safety-bounds.md](safety-bounds.md)), and, with `"mentions": {"scope": "account"}`, an @mention of the agent or a
 comment on a thread it follows. Basecamp's own items (`BoostReport`, `Bulletin`,
 `Onboarding`) are ignored.
 
@@ -171,7 +171,7 @@ carries `project`: `{"id", "name"}` of the project it is in, and its inbox note 
 project, so the agent can route it. Who is heard is decided exactly as in the project (the
 captain, operators, `people`, participants by rule, and `project_people` for that project),
 a blocked sender gets the automatic reply there, the 👀 and the owner's boosts on the agent's
-replies in that thread are read there, `sync.py reply --recording <id>` answers in that
+replies in that thread are read there, `basecamp-mate reply --recording <id>` answers in that
 project, and a notification handled this way is marked read. A chat line in another
 project's chat that does not @mention the agent is still another home's and is left alone
 (a Campfire reply to the agent's line there, which carries no mention, included), unless
@@ -210,9 +210,9 @@ Each key is recorded once as an `unmonitored` record (fields in [records.md](rec
 other record; the keys keep the event feed's vocabulary, so decisions recorded before
 notifications replaced it still apply. `unmonitored.json` beside the config keeps the keys
 seen, the first notification (or boost), a count of later ones and, once the agent runs
-`sync.py unmonitored handle --key <key> --decision <text>`, the owner's decision; the key
-then stays quiet. `sync.py unmonitored forget --key <key>` drops it, so the next one is
-recorded (and put to the owner) again; `sync.py unmonitored list` prints the file. The
+`basecamp-mate unmonitored handle --key <key> --decision <text>`, the owner's decision; the key
+then stays quiet. `basecamp-mate unmonitored forget --key <key>` drops it, so the next one is
+recorded (and put to the owner) again; `basecamp-mate unmonitored list` prints the file. The
 notification's own title, excerpt and link fill the record; the recording is refetched only
 when its type is unknown.
 
@@ -221,12 +221,12 @@ throughout, so two of them never read and write the state at once.
 
 ## Upgrading from the event listener
 
-Earlier versions polled Basecamp's event feed from a `sync.py listen` service beside the
+Earlier versions polled Basecamp's event feed from a `basecamp-mate listen` service beside the
 timer (`"listen"` in the config). Notifications replaced it: they reached the agent in
 0.5-11 seconds in the owner's tests, against 31-40 seconds for the feed, and never need
 re-entering. A config that still has `"listen"` keeps working: the key is ignored, with one
 note in `sync.log` (its `"unmonitored": false` still applies; move it to
-`"notifications"`). `sync.py listen` only logs that and exits 0, so a listener service
+`"notifications"`). `basecamp-mate listen` only logs that and exits 0, so a listener service
 left running stays down. Re-run `init` (or `basecamp-mate setup`) to remove the service and
 drop `"listen"` from the config; `init` does both without `--force`, except over a
 `"listen"` that still holds `"unmonitored": false`. `basecamp-mate doctor`

@@ -21,7 +21,7 @@ stay in UTC.
 - `chat-question`: `chat` (id), `line` (id), `url`, `text`, `at`; `mention: true` when it
   @mentions the agent (or replies to its line) in a chat nothing else relays; `project`
   (`id`, `name`) when that chat is in another project (`"mentions": {"scope": "account"}`,
-  or a chat watched with `sync.py watch`).
+  or a chat watched with `basecamp-mate watch`).
 - `thread-comment`: `bucket`, `parent` (the thread's id), `parent_type` (e.g. `Document`,
   `Kanban::Card`, `Todo`), `title`, `comment` (id), `question`, `url`, `text`, `at`, `why`.
   A listened-to person commented on a thread the agent follows that no other reader tracks
@@ -29,7 +29,7 @@ stay in UTC.
   comment after the agent's `reply --awaiting` there (`"why": "awaiting"`), the agent
   made the thread (`"why": "yours"`), or the thread has only two people in it, the agent
   and the commenter (`"why": "two-party"`); see "Followed threads" in [notifications.md](notifications.md).
-  Answer with `sync.py reply
+  Answer with `basecamp-mate reply
   --recording <comment>`, which comments on the thread.
 - `mention`: the same fields but `why`, for a comment that @mentions the agent or is a
   Basecamp Reply to its comment: addressed to it.
@@ -38,16 +38,16 @@ stay in UTC.
 - `ping`: `bucket` (the Ping's circle), `chat`, `line` (ids), `title` (the Ping's name),
   `url`, `text`, `at`, and `attachments` (`filename`, `url` each) when the line had uploads
   or uploads right after it were folded in. The owner wrote to the agent's login in a Ping;
-  answer there with `sync.py reply --recording <line>`. A `mention` or `thread-comment` can
+  answer there with `basecamp-mate reply --recording <line>`. A `mention` or `thread-comment` can
   carry `attachments` the same way.
 - `checkin`: `questionnaire`, `question` (ids), `date` (local, `YYYY-MM-DD`), `title`,
-  `url`, `at`. A check-in question came due today; answer it with `sync.py answer`. An
+  `url`, `at`. A check-in question came due today; answer it with `basecamp-mate answer`. An
   instruction in it is the captain's only when `captain` is true.
 - `approval`: `task`, `repo`, `card`, `url` (card URL), `boost` (id), `text`, `at`. The captain
   (or an operator) gave the card a 👍: approve every recommendation on it as recommended.
 - `todo-comment`: `key`, `todo` (id), `comment` (id), `question` (true when it contains
   `?`), `url` (the comment), `text`, `at`. The owner commented on a tracked to-do; answer
-  with `sync.py reply --recording <comment>`.
+  with `basecamp-mate reply --recording <comment>`.
 - `todo-request`: `key` (`request-<to-do id>`), `todo` (id), `n` (how many times it was
   assigned; `reopened` when more than once), `title`, `text` (the description), `assignees`
   (names), `url`, `at`, `project` (`{"id", "name"}`, the project it is in), `due_on` (its due
@@ -55,9 +55,9 @@ stay in UTC.
   of the repeating to-do's occurrence this one is next after, or null); `author` is who
   assigned it (for a next occurrence, whoever asked for the one before). A to-do assigned to the agent's login is
   a request: captain work when `captain` is true, a request to weigh otherwise. Complete it
-  with `sync.py todo complete --todo <key>` when the work is done. Its later comments and
+  with `basecamp-mate todo complete --todo <key>` when the work is done. Its later comments and
   boosts are `todo-comment` and `boost` records with `request: true`, `title` and `project`.
-  A scheduled one is done on its due date as Basecamp shows it then (`sync.py todo show`);
+  A scheduled one is done on its due date as Basecamp shows it then (`basecamp-mate todo show`);
   a repeating one is completed when done, and Basecamp makes the next occurrence.
 - `todo-request-update`: `key`, `todo`, `n`, `title`, `project`, `text` (the new description), `url`,
   `at`, `due_on`, `repeats`; `author` is null (Basecamp does not say who edited it). The request's
@@ -76,7 +76,7 @@ stay in UTC.
   card and `todo complete` checks the step off.
 - `message-comment`: `message` (id), `subject`, `comment` (id), `question`, `url` (the
   comment), `text`, `at`. The owner commented on a post the agent made, usually feedback
-  or an instruction on a report; act on it and answer with `sync.py reply --recording <comment>`.
+  or an instruction on a report; act on it and answer with `basecamp-mate reply --recording <comment>`.
 - `boost`: `surface` (`chat`, `ping`, `card`, `card-comment`, `todo`, `todo-comment`,
   `checkin-answer`, `message`, `message-comment`, `thread-comment`), the surface's ids (`chat`; `bucket`, `chat`; `task`,
   `repo`, `card`; `key`, `todo`; `question`; `message`, `subject`; `bucket`, `parent`, `title`), `recording` (the
@@ -89,9 +89,9 @@ stay in UTC.
   `notification` (the notification's or boost's id; `event` in records from the retired
   listener), `recording` (id), `title`, `text` (an excerpt), `creator` (`id`, `name`), `url`,
   `at`. The owner did something no enabled behavior handles; put it to them as a decision to-do asking how events like it should be
-  handled, act on the answer, then `sync.py unmonitored handle --key <key> --decision <text>`.
+  handled, act on the answer, then `basecamp-mate unmonitored handle --key <key> --decision <text>`.
 - `timesheet-unmapped` (`timesheet` on): `key`, `days` (day -> hours not posted), `hours`
-  (their total), `at`. The key has no to-do or card; name one with `sync.py timesheet start
+  (their total), `at`. The key has no to-do or card; name one with `basecamp-mate timesheet start
   --key <key> --on <URL>`. Recorded once per key.
 - `timesheet-refused` (`timesheet` on): `bucket` (the project), `key`, `date`, `hours`, `url`
   (the to-do or card), `error`, `code` (the CLI's), `at`. That project's timesheet refused
@@ -99,5 +99,5 @@ stay in UTC.
   once a day. Recorded once per project until an entry there posts again.
 - `timesheet-missing` (`timesheet` on): `key`, `bucket`, `date`, `hours`, `url`, `error`,
   `code`, `at`. The key's to-do or card was not found (deleted, or not visible to the login).
-  Only that key is tried again, once a day; name another with `sync.py timesheet start --key
+  Only that key is tried again, once a day; name another with `basecamp-mate timesheet start --key
   <key> --on <URL>`. Recorded once per key until an entry for it posts again.

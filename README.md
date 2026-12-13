@@ -143,6 +143,24 @@ until it is acknowledged, so if the agent session crashes or is stopped, the req
 waits there for the next session; the optional session alert tells you
 in chat when notes have waited with no session running.
 
+### Why answers go through basecamp-mate, not the Basecamp CLI
+
+The agent answers with `basecamp-mate reply` rather than posting with the `basecamp` CLI
+itself. The command uses the Basecamp CLI underneath, under the agent's login, and adds the
+bookkeeping around the post:
+
+- It answers in the right place: a new line in the chat or Ping the question came from, or
+  a comment on the card, to-do, message or thread it was asked on.
+- It records the answer, so the same line is never answered twice. The inbox-replies relay
+  (which posts firstmate's `fm-inbox.sh reply` to a Basecamp note) relies on that record to
+  avoid posting a second answer.
+- It takes the read boost (👀) off, which is how both the person and the sync can tell a
+  line has been answered.
+- It logs every reply, so a post can be checked later.
+
+Posting with the CLI directly would put the words there but leave the 👀, mark nothing as
+answered, and let the relay post a second answer.
+
 ### Future
 
 The goal is to retire basecamp-mate once `basecamp connect` is as reliable, including
@@ -190,12 +208,23 @@ It checks each piece (the Basecamp tool, the sign-in, the project, the card tabl
 background services, the last sync, the agent's wake-up) and prints each problem in plain
 words with the exact fix.
 
+The prompts, the skill, the docs and the agent's inbox notes name each command as
+`basecamp-mate <command>` (for example `basecamp-mate reply --recording <id>`), so put the
+command on your `PATH` once, by symlinking it into a directory already there:
+
+```sh
+ln -s "$PWD/basecamp-mate/bin/basecamp-mate" ~/.local/bin/basecamp-mate
+```
+
+`basecamp-mate <command>` and `python3 sync.py <command>` are the same: the first runs the
+second. The timer, `run.sh` and existing homes still call `sync.py`, which keeps working.
+
 ## How it works
 
 A background timer runs the sync every 30 seconds. It reads the agent's own Basecamp
 notifications, picks out what someone it listens to wrote for the agent, and hands each one
-to the agent as a short note. The agent answers with the sync's commands (`sync.py reply`,
-`sync.py todo create`, `sync.py answer` and the rest), which post where the question was
+to the agent as a short note. The agent answers with the sync's commands (`basecamp-mate reply`,
+`basecamp-mate todo create`, `basecamp-mate answer` and the rest), which post where the question was
 asked. The sync makes no model calls and decides nothing on the agent's behalf: how the
 agent works with Basecamp is a defaults file in its home that you change by asking it.
 [How it works](docs/how-it-works.md) has the full list of tools and behaviors.
@@ -224,13 +253,13 @@ from [`skills/basecamp-sync/SKILL.md`](skills/basecamp-sync/SKILL.md) and the
   scheduled and repeating to-dos.
 - [Card mirror](docs/card-mirror.md): the backlog as cards, and how the backlog is read.
 - [Relay ledger and stats](docs/relay-ledger.md): what was relayed, what came of it, and
-  `sync.py stats`.
+  `basecamp-mate stats`.
 - [Timesheets](docs/timesheets.md): the agent's active time on each to-do or card.
 - [Safety bounds](docs/safety-bounds.md): exactly what the sync reads and writes, and the
   rules behind chat, check-ins, decision to-dos, reports, releases, advisories and backups.
 - [One home per project and login](docs/multiple-homes.md): how two homes are kept from
   relaying the same thing twice, and `basecamp-mate status`.
-- [Setup, doctor and the agent skill](docs/setup.md): `sync.py init` and its flags,
+- [Setup, doctor and the agent skill](docs/setup.md): `basecamp-mate init` and its flags,
   guided setup, `doctor`, the base prompt and the workflow defaults.
 - [Config and state](docs/config.md): every config key and every state file.
 - [Running the sync](docs/running.md): a run by hand, the login renewal, a dedicated

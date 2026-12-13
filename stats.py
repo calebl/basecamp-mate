@@ -1,4 +1,4 @@
-"""The relay report (`sync.py stats`): how much of what the sync relays to the agent was for it, and what it cost.
+"""The relay report (`basecamp-mate stats`): how much of what the sync relays to the agent was for it, and what it cost.
 
 It reads the relay ledger (tools.RELAY, relay.jsonl beside the config), which the sync and the agent's commands append to:
 
@@ -28,7 +28,7 @@ from tools import RELAY, claude_transcript_dirs, outcome_applies, read_ledger
 
 PERIODS = ("day", "week", "month", "all")
 PARTS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-ANSWER = re.compile(r"sync\.py\b.*\b(reply|dismiss|todo\s+(comment|complete|subtask))\b", re.S)
+ANSWER = re.compile(r"(?:\bsync\.py|\bbasecamp-mate)\b.*\b(reply|dismiss|todo\s+(comment|complete|subtask))\b", re.S)
 
 
 def when(at):

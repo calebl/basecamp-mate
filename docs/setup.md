@@ -1,13 +1,13 @@
 # Setup, doctor and the agent skill
 
 `bin/basecamp-mate setup` (see "Getting started" in the [README](../README.md)) is the easy
-way in. This page covers what it does underneath: `sync.py init`, the guided setup and
+way in. This page covers what it does underneath: `basecamp-mate init`, the guided setup and
 `doctor`, and the prompt and skill the agent follows.
 
 ## Set up a home
 
 ```sh
-python3 sync.py init https://app.basecamp.com/<account>/projects/<project> --login firstmate --agent <agent person id> --home <home> --dry-run
+basecamp-mate init https://app.basecamp.com/<account>/projects/<project> --login firstmate --agent <agent person id> --home <home> --dry-run
 ```
 
 `init` reads the project as the `--login` profile and discovers every id below: the card
@@ -105,7 +105,7 @@ and what it would write, install or refuse, and writes nothing.
 
 ## Guided setup and doctor
 
-`bin/basecamp-mate setup` ([`setup_home.py`](../setup_home.py), also `sync.py setup`) is the
+`bin/basecamp-mate setup` ([`setup_home.py`](../setup_home.py), also `python3 sync.py setup`) is the
 guided front end to `init` for people: it checks Python, the `basecamp` CLI (offering its
 installer; 0.12.0 or newer) and systemd user services; asks for the home; signs the login in with
 `basecamp profile create <login> --device-code` (or `auth login -P <login> --device-code`)
@@ -125,7 +125,7 @@ mirror, `--force` after asking when the home already has a config, and `--no-key
 defaults; without a terminal, anything that needs a person (a sign-in, an unanswered pick)
 refuses with what to do instead of asking.
 
-`bin/basecamp-mate doctor` ([`doctor.py`](../doctor.py), also `sync.py doctor`) checks Python
+`bin/basecamp-mate doctor` ([`doctor.py`](../doctor.py), also `python3 sync.py doctor`) checks Python
 3.11+, the `basecamp` CLI and its version (0.12.0 or newer), systemd user services, then per home (every home
 with installed `basecamp-sync-*` units, or `--home`): the firstmate home, the config, the
 login (`auth status` under a 20-second timeout and `BASECAMP_NO_KEYRING=1`, renewing an

@@ -14,7 +14,7 @@ as a `ping` record and acknowledged with a 👀, like a chat question; the owner
 on lines there are `boost` records with surface `ping`. `pings.json` keeps `since` (the
 first run) and a line cursor per Ping chat: history from before `since` is never relayed,
 while a Ping that starts later is relayed from its first line. The agent answers with
-`sync.py reply --recording <line>`, which posts a new line in that Ping (the `basecamp
+`basecamp-mate reply --recording <line>`, which posts a new line in that Ping (the `basecamp
 chat` commands refuse circle buckets, so it posts to the lines endpoint) and removes the
 👀, under the same refusal rules as every reply. An `@First.Last` or `@First` in the reply
 becomes a real mention, as in a chat reply (see [Safety bounds](safety-bounds.md)). Without a `profile`, or with one that

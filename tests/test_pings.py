@@ -277,7 +277,7 @@ class Note(unittest.TestCase):
                                           "url": "https://app.basecamp.com/1/circles/5@2"}, "1", "2")
         self.assertEqual(rid, "basecamp-ping-2")
         self.assertIn("Ping (a direct message) from the captain in 'Owner + Agent'", body)
-        self.assertIn("sync.py reply --recording 2", body)
+        self.assertIn("basecamp-mate reply --recording 2", body)
         self.assertIn("https://app.basecamp.com/1/circles/5@2", body)
         _, body = behaviors.inbox_note({"kind": "boost", "surface": "ping", "boost": 9, "recording": 2}, "1", "2")
         self.assertIn("a line in a Ping", body)
