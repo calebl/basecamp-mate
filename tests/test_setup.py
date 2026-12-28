@@ -327,14 +327,14 @@ class DoctorTest(Base):
         return lambda n: None if n in missing else self.TOOL_HOMES.get(n, "/usr/bin") + "/" + n
 
     @staticmethod
-    def resolve_where_installed(tool, path):
-        """A tool resolves on a PATH that holds the folder it is installed in."""
+    def resolve_where_installed(tool, path, missing=()):
+        """A tool resolves on a PATH that holds the folder it is installed in, unless it is installed nowhere."""
         folder = DoctorTest.TOOL_HOMES.get(tool, "/usr/bin")
-        return folder + "/" + tool if folder in path.split(":") else None
+        return folder + "/" + tool if tool not in missing and folder in path.split(":") else None
 
-    def unit_doctor(self, which):
-        return doctor.Doctor(runner=self.stub, system=self.system, out=self.printed.append, which=which,
-                             resolve=self.resolve_where_installed)
+    def unit_doctor(self, missing=()):
+        return doctor.Doctor(runner=self.stub, system=self.system, out=self.printed.append, which=self.shell_which(missing),
+                             resolve=lambda tool, path: self.resolve_where_installed(tool, path, missing))
 
     def strip_unit_path(self):
         """A unit as written before the PATH was recorded."""
@@ -348,7 +348,7 @@ class DoctorTest(Base):
         self.healthy()
         self.strip_unit_path()
         self.printed.clear()
-        self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 1)
+        self.assertEqual(self.unit_doctor().main(self.home), 1)
         self.assertIn("The sync timer cannot find tasks-axi: it is at /home/me/.local/bin/tasks-axi", self.text())
         self.assertIn("Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/local/sbin", self.text())  # every off folder in one line
         self.assertNotIn("install it", self.text())
@@ -357,7 +357,7 @@ class DoctorTest(Base):
         self.healthy()
         self.strip_unit_path()
         self.printed.clear()
-        self.assertEqual(self.unit_doctor(self.shell_which(missing=("tasks-axi",))).main(self.home), 1)
+        self.assertEqual(self.unit_doctor(missing=("tasks-axi",)).main(self.home), 1)
         self.assertIn("tasks-axi is not installed, and the sync needs it.", self.text())
 
     def test_a_drop_in_path_counts_as_the_timers_path(self):
@@ -366,7 +366,7 @@ class DoctorTest(Base):
         self.strip_unit_path()
         self.system.dropins = ["Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/bin"]
         self.printed.clear()
-        self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 0, self.text())
+        self.assertEqual(self.unit_doctor().main(self.home), 0, self.text())
 
     def test_node_must_be_on_the_timers_path_too(self):
         """tasks-axi and lavish-axi start with node, so a PATH that holds only their folder still fails the mirror."""
@@ -374,7 +374,7 @@ class DoctorTest(Base):
         self.strip_unit_path()
         self.system.dropins = ["Environment=PATH=/home/me/.local/bin:/usr/bin"]
         self.printed.clear()
-        self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 1)
+        self.assertEqual(self.unit_doctor().main(self.home), 1)
         self.assertIn("The sync timer cannot find node: it is at /home/me/.nvm/bin/node", self.text())
 
     def test_gh_is_not_needed_without_releases_or_advisories(self):
@@ -382,7 +382,7 @@ class DoctorTest(Base):
         self.strip_unit_path()
         self.system.dropins = ["Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/bin"]
         self.printed.clear()
-        self.assertEqual(self.unit_doctor(self.shell_which(missing=("gh",))).main(self.home), 0, self.text())
+        self.assertEqual(self.unit_doctor(missing=("gh",)).main(self.home), 0, self.text())
 
     def test_the_path_init_records_satisfies_the_check(self):
         """Setup under a shell whose PATH holds home folders writes a unit that doctor then finds every tool on, a
