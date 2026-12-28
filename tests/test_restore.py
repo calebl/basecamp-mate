@@ -137,6 +137,12 @@ class RestoreBase(unittest.TestCase):
 
 
 class KeepsTheConfig(RestoreBase):
+    def test_the_timer_gets_the_path_of_the_tools_the_config_needs(self):
+        self.write_config()
+        self.restore(which=lambda name: ("/opt/axi/bin/" if name == "tasks-axi" else "/opt/tools/bin/") + name).main()
+        (unit,) = self.system.units
+        self.assertIn("PATH=/opt/tools/bin:/opt/axi/bin:", self.system.units[unit][0])
+
     def test_config_kept_byte_for_byte_and_everything_around_it_installed(self):
         raw = self.write_config()
         self.restore().main()
@@ -239,6 +245,12 @@ class StopsOnGoneIds(RestoreBase):
         self.write_config()
         del self.stub.tables["200"]
         self.assertIn("card table 'engine' (200) cannot be opened", self.refused())
+
+    def test_a_renamed_built_in_column_does_not_stop_the_restore(self):
+        self.write_config()
+        self.stub.tables["200"]["lists"][0]["title"] = "Queue"  # Triage, found by id as the sync does
+        self.restore().main()
+        self.assertEqual(self.stub.writes(), [])
 
     def test_a_renamed_column_is_named(self):
         self.write_config()

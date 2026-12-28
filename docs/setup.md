@@ -134,8 +134,9 @@ inbox delivery, account-wide mentions, Pings and assigned to-dos or steps can be
 2. Offers to create a missing Figuring it out, In progress or Ready for QA column
    (`--create-missing-columns`, else it asks on a terminal and otherwise refuses). The only change to
    `config.json` is that column's new id, in place; every other byte stays. Triage, Not now and Done
-   are built in: a missing one stops the restore, as does a column renamed in Basecamp or one that
-   exists under another id.
+   are built in: a missing one stops the restore, and a built-in column may be renamed (the sync follows
+   its id). A renamed Figuring it out, In progress or Ready for QA column stops it, as does any column
+   that exists under another id.
 3. With `"backup"` in the config, offers to download the state files from that folder first
    (`--download-backup`): the `*.json`, `*.jsonl` and `defaults.md` files it holds, never
    `config.json`, and never over a file already in the state folder. A file that does not parse is

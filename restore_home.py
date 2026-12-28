@@ -24,7 +24,7 @@ import argparse, json, os, re, shutil, subprocess, sys, tempfile
 from datetime import datetime, timezone
 
 import init_home
-from behaviors import BACKED_UP, COLUMNS
+from behaviors import BACKED_UP, BUILT_IN_TYPES, COLUMNS
 from init_home import CREATABLE, Init, Refuse
 from setup_home import Basecamp
 
@@ -133,7 +133,7 @@ class Restore:
                 continue
             cid = str(t[col])
             if cid in have:
-                if have[cid] != col:
+                if have[cid] != col and col not in BUILT_IN_TYPES:  # the sync follows a built-in column by id
                     problems.append(f"the card table {board!r} column {col!r} ({cid}) was renamed to {have[cid]!r}; "
                                     f"rename it back to {col!r} in Basecamp")
                 continue
@@ -297,7 +297,7 @@ class Restore:
         plan += [f"create empty {os.path.join(self.dir, n)}" for n in side if not os.path.exists(os.path.join(self.dir, n))]
         if not os.path.exists(os.path.join(self.dir, "defaults.md")):
             plan.append(f"copy the shipped workflow defaults to {os.path.join(self.dir, 'defaults.md')}")
-        units = init.units(self.config)
+        units = init.units(self.config, cfg)
         plan += self.system.install_timer(*units, dry=True)
         plan += self.system.remove_service(init_home.unit_name(self.home) + "-listen", dry=True)
         plan += init.wake_check(dry=True)
