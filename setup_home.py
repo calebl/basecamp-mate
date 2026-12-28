@@ -244,13 +244,13 @@ class Setup:
         """Bring the home up from its own config, unchanged (restore_home.Restore), signing the config's own login in first."""
         from restore_home import Restore
         printed = []
-        restore = Restore(home, since=self.ask.text(
-                              "since", "Catch up notifications from when? (a date like 2026-12-21; Enter to skip)", "") or None,
-                          create_columns=self.answered("create_columns"), download=self.answered("download_backup"),
-                          confirm=lambda q, d: self.ask.yes("restore_confirm", q, d) if self.ask.interactive else False,
-                          runner=lambda cmd, **kw: self.run(cmd, **{**kw, "env": bc_env()}), system=self.system,
-                          sync_dir=self.sync_dir, out=printed.append, which=self.which)
-        try:
+        try:  # the constructor refuses a catch-up time it cannot read
+            restore = Restore(home, since=self.ask.text(
+                                  "since", "Catch up notifications from when? (a date like 2026-12-21; Enter to skip)", "") or None,
+                              create_columns=self.answered("create_columns"), download=self.answered("download_backup"),
+                              confirm=lambda q, d: self.ask.yes("restore_confirm", q, d) if self.ask.interactive else False,
+                              runner=lambda cmd, **kw: self.run(cmd, **{**kw, "env": bc_env()}), system=self.system,
+                              sync_dir=self.sync_dir, out=printed.append, which=self.which)
             restore.main()
         except Refuse as e:
             raise Stop(str(e))

@@ -305,6 +305,15 @@ class SetupTest(Base):
         self.assertIn("Brought the home up from its settings", self.text())
         self.assertNotIn("A few questions", self.text())
 
+    def test_a_catch_up_time_setup_cannot_read_stops_cleanly_before_changing_anything(self):
+        self.setup(project=PROJECT, checkins=False)
+        kept = open(self.config, "rb").read()
+        self.system.units.clear()
+        with self.assertRaises(setup_home.Stop) as e:
+            self.setup(existing="restore", since="last tuesday")
+        self.assertIn("--since takes a date or time", str(e.exception))
+        self.assertEqual((open(self.config, "rb").read(), self.system.units), (kept, {}))
+
     def test_a_restore_that_could_not_restore_a_backup_file_does_not_say_all_is_well(self):
         self.setup(project=PROJECT, checkins=False)
         cfg = json.load(open(self.config))
