@@ -3,7 +3,7 @@
 Reads the project through the `basecamp` CLI login and discovers every id the sync
 needs: account and project from the URL, each card table in the dock (matched to a
 backlog repo by its title, case-insensitively, against the home's data/projects.md, or
-by --repo-map), each table's columns by their exact names, the login's own identity,
+by --repo-map), each table's Figuring it out, In progress and Ready for QA columns by exact title and its built-in Triage, Not now and Done columns by Basecamp's column type, the login's own identity,
 the captain, the chats in the dock, and, when the dock has one message board, the
 GitHub repos behind the mapped repos' <home>/projects/<repo> origins, whose releases
 the sync announces there. Any missing or ambiguous table, column or

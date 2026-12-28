@@ -13,7 +13,7 @@ basecamp-mate init https://app.basecamp.com/<account>/projects/<project> --login
 `init` reads the project as the `--login` profile and discovers every id below: the card
 tables in the project's dock, each matched to a backlog repo by its title
 (case-insensitive, surrounding spaces ignored) against the names in the home's
-`data/projects.md`; each table's columns by their exact names; the login's own identity
+`data/projects.md`; each table's Figuring it out, In progress and Ready for QA columns by their exact titles and its built-in Triage, Not now and Done columns by Basecamp's column type; the login's own identity
 (`/my/profile.json`), which must be the `--agent <person id>` given (or, on a re-run
 without it, the existing config's `agent`), recorded as `agent` for
 [the agent check](running.md#the-agent-check); a new home without `--agent` is refused,
