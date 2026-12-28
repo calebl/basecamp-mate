@@ -336,16 +336,19 @@ class Doctor:
                     search = part[len("PATH="):]
         except (OSError, subprocess.TimeoutExpired, ValueError):
             pass
-        for tool in init_home.needed_tools(cfg):
-            if self.resolve(tool, search):
-                continue
-            found = self.which(tool)
+        off = [(t, self.which(t)) for t in init_home.needed_tools(cfg) if not self.resolve(t, search)]
+        folders = []  # one drop-in line must hold every missing folder; a second Environment=PATH would replace the first
+        for _, found in off:
+            folder = os.path.dirname(os.path.abspath(found)) if found else None
+            if folder and folder not in folders:
+                folders.append(folder)
+        for tool, found in off:
             if found:
                 folder = os.path.dirname(os.path.abspath(found))
                 self.bad(f"The sync timer cannot find {tool}: it is at {found}, but the timer's PATH ({search}) lacks {folder}.",
                          f"Fix: run  {SETUP}  again, which records the PATH in the timer; or add a drop-in with\n"
                          f"     systemctl --user edit {service}\n"
-                         f"     [Service]\n     Environment=PATH={folder}:{search}")
+                         f"     [Service]\n     Environment=PATH={':'.join(folders)}:{search}")
             elif tool == "python3":
                 self.bad("The sync timer cannot find python3.", "Fix: install Python 3.11 or newer.")
             else:

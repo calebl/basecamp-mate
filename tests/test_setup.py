@@ -350,7 +350,7 @@ class DoctorTest(Base):
         self.printed.clear()
         self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 1)
         self.assertIn("The sync timer cannot find tasks-axi: it is at /home/me/.local/bin/tasks-axi", self.text())
-        self.assertIn("Environment=PATH=/home/me/.local/bin:/usr/local/sbin", self.text())
+        self.assertIn("Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/local/sbin", self.text())  # every off folder in one line
         self.assertNotIn("install it", self.text())
 
     def test_a_tool_that_is_installed_nowhere_is_named_as_missing(self):
