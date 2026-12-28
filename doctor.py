@@ -222,7 +222,7 @@ class Doctor:
             have = {str(lst.get("id")): (lst.get("title") or "").strip() for lst in out["data"].get("lists", [])}
             missing = [c for c in COLUMNS if str(t.get(c)) not in have]
             renamed = [(c, have[str(t[c])]) for c in COLUMNS if str(t.get(c)) in have and have[str(t[c])] != c]
-            # The mirror moves cards by the stored column ids, so a renamed column still works.
+            # init finds the built-in columns by type, so renaming one is harmless; it finds the others by title, so a rename would make setup add a duplicate.
             for c in missing:
                 fix = (f"Fix: run  {SETUP}  again; it puts the column back." if c in init_home.CREATABLE
                        else f"Fix: {c!r} is a built-in column; restore it in Basecamp, then run  {SETUP}  again.")
