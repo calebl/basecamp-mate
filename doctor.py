@@ -400,9 +400,17 @@ class Doctor:
         except Exception as e:
             todo = [str(e)]
         if todo:
-            self.bad("The agent's wake check is not registered, so new Basecamp messages will not wake it.",
-                     f"Fix: run  {SETUP}  again, or run\n     FM_HOME={shlex.quote(home)} "
-                     f"{shlex.quote(os.path.join(home, 'bin', 'fm-check-register.sh'))} {CHECK_ID}")
+            path = os.path.join(home, "state", f"{CHECK_ID}.check.sh")
+            try:
+                written = open(path).read() == script
+            except OSError:
+                written = False
+            # fm-check-register.sh registers a script that is already in state/; with none there (a rebuilt computer), it
+            # fails, so only `restore` (which writes the script first) fixes that.
+            fix = (f"Fix: run  {SETUP}  again, or run\n     FM_HOME={shlex.quote(home)} "
+                   f"{shlex.quote(os.path.join(home, 'bin', 'fm-check-register.sh'))} {CHECK_ID}" if written else
+                   f"Fix: run  basecamp-mate restore --home {shlex.quote(home)}  (it writes the check script, then registers it).")
+            self.bad("The agent's wake check is not registered, so new Basecamp messages will not wake it.", fix)
         else:
             self.ok("the wake check is registered")
 

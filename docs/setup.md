@@ -112,6 +112,45 @@ the CLI's file credential store and never waits on a locked system keyring.
 Re-running with the same inputs changes nothing. `--dry-run` prints the discovered config
 and what it would write, install or refuse, and writes nothing.
 
+## Restore a home on a new or rebuilt computer
+
+```sh
+basecamp-mate restore --home <home> [--since <time>] [--create-missing-columns] [--download-backup] [--dry-run]
+```
+
+`restore` brings a home that already has a `data/basecamp-sync/config.json` (copied back from a
+backup, say) up on a computer that has none of the rest. It never rewrites the config: `init
+--force` rebuilds it from `data/projects.md` and the project's dock, which a rebuilt host may lack,
+and cannot write every setting (`"assigned_steps": {"scope": "account"}`, a hand-made repo map), so
+inbox delivery, account-wide mentions, Pings and assigned to-dos or steps can be lost. `restore`:
+
+1. Checks every id the config names against Basecamp, as `doctor` does, and stops with each one
+   that is gone named and nothing changed: the sign-in (`profile`) and that it signs in as the
+   config's `agent`, the project, each dock tool (chats, Message Board, to-do set, check-ins, the
+   session alert's chat, the releases board), each card table and its six columns by id and title,
+   the backup folder, and `infinitary-axi` for an Infinitary home. Sign the login in first
+   (`BASECAMP_NO_KEYRING=1 basecamp auth login -P <profile> --device-code`, or `basecamp-mate setup`,
+   which signs it in and then restores).
+2. Offers to create a missing Figuring it out, In progress or Ready for QA column
+   (`--create-missing-columns`, else it asks on a terminal and otherwise refuses). The only change to
+   `config.json` is that column's new id, in place; every other byte stays. Triage, Not now and Done
+   are built in: a missing one stops the restore, as does a column renamed in Basecamp or one that
+   exists under another id.
+3. With `"backup"` in the config, offers to download the state files from that folder first
+   (`--download-backup`): the `*.json`, `*.jsonl` and `defaults.md` files it holds, never
+   `config.json`, and never over a file already in the state folder. A file that does not parse is
+   not installed and the command exits 1 after finishing.
+4. Creates the side files and `defaults.md` the folder lacks.
+5. With `--since <time>` (a date, or a date and time with a zone), and no saved notification cursors,
+   leaves a catch-up time for the first run: see [Notifications](notifications.md#catching-up-after-a-restore).
+   Saved cursors, such as the ones in a downloaded `notifications.json`, make `--since` unnecessary.
+6. Installs and enables the home's timer units (with `BASECAMP_NO_KEYRING=1` unless `--keyring`)
+   and registers the wake check that matches the config: the failures-only one when `inbox` is set,
+   the full one otherwise, none for an Infinitary home.
+
+`--dry-run` makes the reads and prints what it would do. Run it with the home's timer not already
+running. `restore` makes no test sync; run `basecamp-mate doctor` after it.
+
 ## Guided setup and doctor
 
 `bin/basecamp-mate setup` ([`setup_home.py`](../setup_home.py), also `python3 sync.py setup`) is the
@@ -128,6 +167,11 @@ questionnaire, chat, message board) and, for the card mirror, a card table per r
 repo that has none; then runs `init` itself (with `--create-missing-columns` only for the card
 mirror, `--force` after asking when the home already has a config, and `--no-keyring`), runs
 `run.sh` once as a test sync, and prints what is on and how to change it.
+When the home already has a config, setup first asks whether to keep the settings and restore
+(the section above, after signing the config's own login in), replace them with new answers, or
+stop; the answers file's `existing` is `restore`, `replace` or `stop` (with `since`,
+`create_columns` and `download_backup` for the restore), and a file or `--yes` run that gives only
+`replace` keeps asking that one yes/no as before.
 `--answers <file.json>` answers by key (`home`, `login`, `account`, `project` (id or URL),
 `captain` (person id), `agent` (person id), `timezone`, `replace`, `install_cli`, and booleans `chat`, `todos`,
 `checkins`, `cards`, `releases`, `reports`, `pings`, `inbox`, `session_alert`) and `--yes` takes the
@@ -144,7 +188,7 @@ and fewer than Basecamp's 100 unread), the timer units (installed, pointing at f
 exist, enabled and active, and each tool the config needs found on the timer's own `PATH` as systemd applies it, drop-ins included, with the
 `PATH` as the fix when a tool is on your shell's `PATH` but not the timer's) and a leftover listener service, the last `sync.log` line
 (FAILED, or older than 20 minutes; a `FAILED duplicate run` names `basecamp-mate status`),
-the wake check's registration, and, with `participants` domains, that the login sees anyone's
+the wake check's registration (when its script is missing, as on a rebuilt computer, the fix is `basecamp-mate restore`, which writes the script first), and, with `participants` domains, that the login sees anyone's
 email address. For a home with the Infinitary target it checks the folder in place of the
 firstmate home, and in place of the wake check: that `infinitary-axi` is found and named by
 its full path, that Infinitary is open and its command on (`infinitary-axi receipts --json`, a

@@ -205,7 +205,9 @@ run, no post as the owner, `timesheet start` and `stop`, `start` refusing a dire
 key is counting, and `init --timesheet`. The `basecamp`, `gh` and `lavish-axi` CLIs are stubbed, and `init`'s systemd and check
 registration sit behind a fake; tests make no network calls and touch no real home.
 `tests/test_init.py` also covers removing the retired listener service and `"listen"` key.
-`tests/test_setup.py` covers `setup` (defaults, a project URL, interactive picks, the card
+`tests/test_restore.py` covers `restore` (the config kept byte for byte beside units, side files and the matching wake
+check; every gone id named with nothing written; a missing column created with only its id changed; the backup
+download; the catch-up time), and `tests/test_notifications.py` the catch-up run itself. `tests/test_setup.py` covers `setup` (defaults, a project URL, interactive picks, the card
 mirror creating tables and columns, the device-code sign-in, refusals, re-runs and a failed
 test sync) and `doctor` (a healthy home and each failure: no config, a locked keyring, an
 expired login, a missing column, a stopped timer, a leftover listener, the unread cap, a

@@ -200,7 +200,9 @@ Setup walks you through everything, one question at a time:
 6. It turns on what the project needs, starts the background services, runs one test sync
    and tells you what is on.
 
-To change your answers later, run `setup` again. If something stops working, run:
+To change your answers later, run `setup` again. On a new or rebuilt computer, setup (or
+`basecamp-mate restore --home <home>`) brings a home up from the config it already has, without changing it
+([restore](docs/setup.md#restore-a-home-on-a-new-or-rebuilt-computer)). If something stops working, run:
 
 ```sh
 basecamp-mate/bin/basecamp-mate doctor

@@ -51,6 +51,16 @@ instead of asking when the login is not signed in. `$SYNC/bin/basecamp-mate doct
 everything (CLI, sign-in, project, card columns, notifications, the timer, last sync, wake check) and prints
 each problem with its fix; it exits non-zero when something is broken.
 
+A home that already has its `config.json` (restored from a backup onto a new or rebuilt computer) is
+brought up with `basecamp-mate restore --home <home>`, never `init --force`: it keeps the config byte for
+byte, checks every id it names against Basecamp (stopping and naming each one that is gone; add
+`--create-missing-columns` to recreate a lost Figuring it out, In progress or Ready for QA column),
+creates the missing side files, installs the timer units and registers the wake check that matches the
+config. `--download-backup` first fetches the state files from the config's `backup` folder. Give
+`--since <date or time>` when there is no saved notification state, so the first run relays what arrived
+after it and marks older notifications read instead of seeding them all. `basecamp-mate setup` offers the
+same choice on a home that has a config. Run `basecamp-mate doctor` after it.
+
 "Use this Basecamp project with the firstmate login" means:
 
 ```sh

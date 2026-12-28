@@ -187,6 +187,19 @@ became unread more than 5 minutes before the previous read (it dropped out of a 
 came back) is seeded the same way, since its thread was read then. A dry run reads and logs, and
 records, boosts, saves and marks nothing.
 
+### Catching up after a restore
+
+With no saved state, the first run seeds every notification, relays none and marks none read, so
+a home brought back with no `notifications.json` can sit at Basecamp's 100-unread cap with a
+week of input never relayed. `basecamp-mate restore --since <time>` ([setup](setup.md#restore-a-home-on-a-new-or-rebuilt-computer))
+leaves `"catch_up_from"` in `notifications.json`. On that first run (no `items` yet), each notification
+whose own Basecamp timestamp (when it last became unread) is after the time is handled as a new one,
+relayed like any other and marked read once relayed; the older unread ones this home reads (the
+project's, Basecamp's own, Pings with Pings on, anything with account-wide mentions or to-do requests)
+are marked read without being relayed. Times are compared as instants whatever zone each is written
+in. One whose reader fails is retried on the next run, not seeded. Boosts are still seeded, and the
+key is dropped after the run. With `mark_read: false` nothing is marked.
+
 **The repair sweep.** Notifications cannot see edits, card or to-do moves, or a thread the
 login stopped following, so the readers they take over still run on the timer: the chat
 (configured and watched), decision to-do, report and Ping readers hourly, and the `assigned-todos` sweep (new

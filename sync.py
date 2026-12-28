@@ -86,6 +86,7 @@ Usage: sync.py --home <home> --config <config.json> [--all] [--dry-run] [--inclu
        sync.py behaviors --home <home> --config <config.json>
        sync.py access --home <home> --config <config.json>      (who gets through to the agent, and where)
        sync.py setup [--answers <file.json>] [--yes]      (guided; also bin/basecamp-mate setup)
+       sync.py restore --home <home> [--since <time>] [--dry-run]   (a home's config kept as it is, on a new computer)
        sync.py doctor [--home <home>] [--config <config.json>]
        sync.py mcp --home <home> --config <config.json>      (the MCP server Infinitary's first mate uses; mcp_server.py)
        sync.py init <project URL> --login <profile> --agent <person id> --home <home> [--captain <id or email>] [--listen-to <person>]... [--repo-map TABLE=REPO] [--dry-run]
@@ -458,6 +459,9 @@ def cli(argv=None, runner=subprocess.run):
     if argv[:1] == ["setup"]:
         import setup_home
         return setup_home.cli(argv[1:])
+    if argv[:1] == ["restore"]:
+        import restore_home
+        return restore_home.cli(argv[1:])
     if argv[:1] == ["doctor"]:
         import doctor
         return doctor.cli(argv[1:])

@@ -1,6 +1,7 @@
 #!/bin/sh
 # basecamp-mate: one command for people and agents, the same as `python3 sync.py <args>`.
 #   basecamp-mate setup     guided setup, step by step
+#   basecamp-mate restore   bring a home up on a new computer from the config it already has
 #   basecamp-mate doctor    check everything and explain any problem with its fix
 #   basecamp-mate status    list the sync runs on this computer and what each watches
 #   basecamp-mate reply | dismiss | ask | answer | todo ... | decide | post-message | ...
@@ -23,6 +24,7 @@ usage: basecamp-mate <command> [options]   (the same as python3 sync.py <command
 
 For people:
   setup          guided setup, step by step
+  restore        bring an existing home up on a new or rebuilt computer from its config.json, unchanged
   doctor         check everything and explain any problem with its fix
   status         list the sync runs on this computer and what each watches
 

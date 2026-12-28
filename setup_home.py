@@ -42,7 +42,8 @@ QUESTIONS = (
     ("reports", "Let the agent post reports on the Message Board?", False),
     ("pings", "Relay your Pings (direct messages) to the agent?", False),
 )
-ANSWERS = ("home", "login", "account", "project", "captain", "agent", "timezone", "replace", "install_cli",
+ANSWERS = ("home", "login", "account", "project", "captain", "agent", "timezone", "replace", "existing", "since",
+           "create_columns", "download_backup", "install_cli",
            "inbox", "session_alert", *(k for k, _, _ in QUESTIONS))
 LABELS = {"chat": "chat inbox", "todos": "decision to-dos", "checkins": "check-in answers",
           "cards": "card mirror", "assign": "card assignment for decisions", "releases": "release announcements",
@@ -229,8 +230,41 @@ class Setup:
                        "Update firstmate in that home, then run setup again.")
         return home
 
-    def sign_in(self):
-        login = self.ask.text("login", "What should the agent's Basecamp sign-in be called?", "firstmate")
+    def existing_choice(self):
+        """What to do with a home that already has a config: "restore" (keep it, bring the home up from it), "replace" (the
+        answers below rewrite it) or "stop". None: not asked here, so the replace question comes where it always did
+        (a non-interactive run, or one whose answers file has "replace")."""
+        options = [("restore", "Keep the settings as they are and bring this home up from them (a new or rebuilt computer)"),
+                   ("replace", "Replace the settings with new answers"), ("stop", "Stop; change nothing")]
+        if "existing" not in self.ask.answers and ("replace" in self.ask.answers or not self.ask.interactive):
+            return None
+        return self.ask.choose("existing", "This home is already connected to Basecamp. What now?", options)
+
+    def restore(self, home):
+        """Bring the home up from its own config, unchanged (restore_home.Restore), signing the config's own login in first."""
+        from restore_home import Restore
+        printed = []
+        try:
+            Restore(home, since=self.ask.text(
+                        "since", "Catch up notifications from when? (a date like 2026-12-21; Enter to skip)", "") or None,
+                    create_columns=self.answered("create_columns"), download=self.answered("download_backup"),
+                    confirm=lambda q, d: self.ask.yes("restore_confirm", q, d) if self.ask.interactive else False,
+                    runner=lambda cmd, **kw: self.run(cmd, **{**kw, "env": bc_env()}), system=self.system,
+                    sync_dir=self.sync_dir, out=printed.append, which=self.which).main()
+        except Refuse as e:
+            raise Stop(str(e))
+        finally:
+            for line in printed:
+                self.out(line)
+        self.out("✓ Brought the home up from its settings, which were not changed.\n"
+                 "Run `basecamp-mate doctor` to check it.")
+        return 0
+
+    def answered(self, key):
+        return bool(self.ask.answers[key]) if key in self.ask.answers else None
+
+    def sign_in(self, default="firstmate"):
+        login = self.ask.text("login", "What should the agent's Basecamp sign-in be called?", default)
         if not re.fullmatch(r"[A-Za-z0-9._-]+", login):
             raise Stop(f"{login!r} cannot be a sign-in name; use letters, numbers, dots, dashes or underscores.")
         self.bc.login = login
@@ -388,6 +422,13 @@ class Setup:
         self.out("basecamp-mate setup: connects your agent to one Basecamp project.\n")
         self.prerequisites()
         home = self.pick_home()
+        config = os.path.join(home, "data", "basecamp-sync", "config.json")
+        mode = self.existing_choice() if os.path.exists(config) else None
+        if mode == "stop":
+            raise Stop("Nothing was changed.")
+        if mode == "restore":
+            self.sign_in(default=json.load(open(config)).get("profile") or "firstmate")
+            return self.restore(home)
         login = self.sign_in()
         account, proj = self.pick_project()
         project = str(proj["id"])
@@ -411,10 +452,9 @@ class Setup:
         for k in off:
             chosen[k] = False
         chosen["assign"] = chosen["assign"] and chosen["cards"]
-        config = os.path.join(home, "data", "basecamp-sync", "config.json")
         force, backup = False, None
         if os.path.exists(config):
-            force = self.ask.yes("replace", "This home is already connected. Replace its settings with these answers?", True)
+            force = mode == "replace" or self.ask.yes("replace", "This home is already connected. Replace its settings with these answers?", True)
             if not force:
                 raise Stop("Nothing was changed.")
             backup = json.load(open(config)).get("backup")  # set by hand or --backup; setup keeps it

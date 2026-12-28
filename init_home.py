@@ -183,6 +183,23 @@ def needed_tools(cfg):
         tools += ["tasks-axi", "lavish-axi", "node"]
     return tools
 
+def write_missing_files(directory, side_files):
+    """Create each of `side_files` ({name: its empty content, None for an empty file}) and defaults.md that `directory` lacks;
+    an existing file is never touched. Returns the paths created."""
+    created = []
+    for name, empty in side_files.items():
+        path = os.path.join(directory, name)
+        if not os.path.exists(path):
+            with open(path, "w") as f:
+                f.write("" if empty is None else json.dumps(empty) + "\n")
+            created.append(path)
+    defaults = os.path.join(directory, "defaults.md")
+    if not os.path.exists(defaults):
+        with open(DEFAULTS) as src, open(defaults, "w") as f:
+            f.write(src.read())
+        created.append(defaults)
+    return created
+
 
 def diff_fields(old, new):
     return sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
@@ -783,7 +800,8 @@ class Init:
             fields = diff_fields(existing, cfg)
             if not self.force:
                 msg = (f"{config_path} already exists and differs in: {', '.join(fields)}. "
-                       "Check the discovered config; pass --force to replace it."
+                       "Check the discovered config; pass --force to replace it. To bring a home up from the config it already "
+                       "has (a backup on a new computer), use basecamp-mate restore instead."
                        + (' To keep settings init cannot reproduce (here "listen": {"unmonitored": false}), add the '
                           'verified "agent" id to the existing config by hand instead.' if active_listen and unrecorded
                           else ""))
@@ -822,14 +840,7 @@ class Init:
             with open(tmp, "w") as f:
                 json.dump(cfg, f, indent=1)
             os.replace(tmp, config_path)
-        for name, empty in self.side_files().items():
-            path = os.path.join(self.dir, name)
-            if not os.path.exists(path):
-                with open(path, "w") as f:
-                    f.write("" if empty is None else json.dumps(empty) + "\n")
-        if not os.path.exists(defaults):
-            with open(DEFAULTS) as src, open(defaults, "w") as f:
-                f.write(src.read())
+        write_missing_files(self.dir, self.side_files())
         done = [p for p in plan if not p.startswith("create column")]
         done += self.system.install_timer(*self.units(config_path, cfg), dry=False)
         done += self.system.remove_service(unit_name(self.home) + "-listen", dry=False)

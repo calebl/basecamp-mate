@@ -120,6 +120,56 @@ class Reader(NotifBase):
         self.assertEqual(self.state()["boosts"], [9])
         self.assertIn("notifications: started; 2 notification(s) and 1 boost(s) seeded, none replayed", self.log())
 
+    SINCE = "2099-01-01T12:00:00Z"  # a restore's catch-up time
+
+    def restored(self, *items, asked=False):
+        """A home brought back with `basecamp-mate restore --since`: no cursors yet, the catch-up time left in its state."""
+        with open(os.path.join(self.cfgdir, "notifications.json"), "w") as f:
+            json.dump({"catch_up_from": self.SINCE}, f)
+        if asked:
+            self.stub.lines["77"].append(line(2, content="ship it?"))
+        self.notify(*items)
+
+    def test_a_restore_catches_up_from_its_time_by_each_notifications_own_timestamp(self):
+        # Intent: PER2-23 part restore-home: relay what arrived after the time, mark older notifications read.
+        self.restored(
+            note(10, "Chat", thread=77, path="chats", section="chats", at="2099-01-01T09:00:00-05:00"),  # 14:00Z: after
+            note(11, thread=40, at="2099-01-01T01:00:00Z"),  # before
+            note(13, thread=41, at="2099-01-01T07:00:00-05:00"),  # 12:00Z: the same instant, not after
+            note(12, thread=42, bucket=OTHER, at="2099-01-01T01:00:00Z"),  # before, but another home's project
+            asked=True)
+        self.poll()
+        self.assertEqual(self.kinds(), ["chat-question"])
+        self.assertEqual(self.stub.marked, [["10", "11", "13"]])
+        state = self.state()
+        self.assertNotIn("catch_up_from", state)
+        self.assertEqual(state["items"]["11"], "2099-01-01T01:00:00Z")
+        self.assertIn("caught up from 2099-01-01T12:00:00+00:00: 1 newer notification(s) relayed, 2 older unread", self.log())
+
+    def test_a_catch_up_notification_whose_read_fails_is_retried_not_seeded(self):
+        tid = self.create()
+        self.stub.comments[str(tid)] = [comment(9)]
+        self.restored(note(10, thread=tid, anchor=9, at="2099-01-02T00:00:00Z"), note(11, thread=40, at="2099-01-01T01:00:00Z"))
+        self.stub.fail.add(f"comments list {tid}")
+        self.poll()
+        self.assertEqual((self.pending(), self.stub.marked), ([], [["11"]]))
+        self.assertEqual(self.state()["items"]["10"], "")
+        self.stub.fail.clear()
+        self.poll()
+        self.assertEqual(self.kinds(), ["todo-comment"])
+        self.assertEqual(self.stub.marked, [["11"], ["10"]])
+
+    def test_the_catch_up_time_is_ignored_once_cursors_exist(self):
+        with open(os.path.join(self.cfgdir, "notifications.json")) as f:
+            state = json.load(f)
+        state["items"] = {"11": "2099-01-01T01:00:00Z"}
+        with open(os.path.join(self.cfgdir, "notifications.json"), "w") as f:
+            json.dump({**state, "catch_up_from": "2099-06-01T00:00:00Z"}, f)
+        self.notify(note(11, thread=40, at="2099-01-01T01:00:00Z"))
+        self.poll()
+        self.assertEqual(self.stub.marked, [])
+        self.assertNotIn("catch_up_from", self.state())
+
     def test_a_chat_line_is_read_recorded_acknowledged_marked_and_delivered_in_one_run(self):
         self.cfg(inbox={}, chats=[77, 78])
         self.stub.lines["78"] = [line(5)]
