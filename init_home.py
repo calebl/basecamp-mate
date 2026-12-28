@@ -81,7 +81,7 @@ The only Basecamp write is creating a missing regular column, and only with
 import argparse, hashlib, json, os, re, shutil, subprocess, sys
 from zoneinfo import ZoneInfo
 
-from behaviors import COLUMNS, INFINITARY_AXI
+from behaviors import BUILT_IN_TYPES, COLUMNS, INFINITARY_AXI
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -393,14 +393,18 @@ class Init:
             if board not in included:
                 continue
             t = self.bc("api", "get", f"/buckets/{self.project}/card_tables/{tid}.json") or {}
-            cols = {}
+            cols, by_type = {}, {}
             for lst in t.get("lists", []):
                 cols.setdefault((lst.get("title") or "").strip(), []).append(str(lst["id"]))
+                by_type.setdefault(lst.get("type"), []).append(str(lst["id"]))
             entry = {"table": tid}
             for col in COLUMNS:
-                ids = cols.get(col, [])
+                built_in = col in BUILT_IN_TYPES
+                ids = by_type.get(BUILT_IN_TYPES[col], []) if built_in else cols.get(col, [])
                 if len(ids) > 1:
-                    problems.append(f"card table {board!r} has {len(ids)} columns named {col!r}; rename all but one")
+                    problems.append(f"card table {board!r} has {len(ids)} built-in {col!r} columns; Basecamp should have one"
+                                    if built_in else
+                                    f"card table {board!r} has {len(ids)} columns named {col!r}; rename all but one")
                 elif ids:
                     entry[col] = ids[0]
                 elif self.create_missing and col in CREATABLE:
@@ -408,7 +412,8 @@ class Init:
                 else:
                     hint = (" (pass --create-missing-columns to create it)" if col in CREATABLE
                             else " (a built-in column; restore it in Basecamp)")
-                    problems.append(f"card table {board!r} has no column named exactly {col!r}{hint}")
+                    what = f"no built-in {col!r} column" if built_in else f"no column named exactly {col!r}"
+                    problems.append(f"card table {board!r} has {what}{hint}")
             cfg_tables[board] = entry
         me = self.bc("api", "get", "/my/profile.json") or {}
         acting = me.get("id")

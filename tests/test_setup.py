@@ -92,7 +92,7 @@ class Stub:
         if args[:3] == ["cards", "column", "create"]:
             self.next_id += 1
             t = self.tables[args[args.index("--card-table") + 1]]
-            t["lists"].append({"id": self.next_id, "title": args[3]})
+            t["lists"].append({"id": self.next_id, "title": args[3], "type": "Kanban::Column"})
             return done({"id": self.next_id})
         if args[:2] == ["api", "get"]:
             path = args[2]
@@ -341,6 +341,15 @@ class DoctorTest(Base):
         self.stub.tables["100"]["lists"] = [lst for lst in self.stub.tables["100"]["lists"] if lst["title"] != "In progress"]
         self.assertEqual(self.doctor(self.home), 1)
         self.assertIn("missing its 'In progress' column", self.text())
+
+    def test_renamed_column_is_a_note_not_a_problem(self):
+        self.healthy()
+        for lst in self.stub.tables["100"]["lists"]:
+            if lst["title"] in ("Triage", "In progress"):
+                lst["title"] = "Queue" if lst["title"] == "Triage" else "Doing"
+        self.assertEqual(self.doctor(self.home), 0)
+        self.assertIn("'Triage' is titled 'Queue'", self.text())
+        self.assertNotIn("rename it back", self.text())
 
     def test_timer_not_running_and_failed_sync(self):
         self.healthy()

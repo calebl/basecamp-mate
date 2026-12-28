@@ -45,7 +45,10 @@ for it, leaves it out of the config, never reads its columns, and the sync never
 it. At least one table must be included. Any other missing or ambiguous table, column,
 repo or identity is refused with a message, and nothing is guessed or written. `--create-missing-columns`
 creates a missing Figuring it out, In progress or Ready for QA column (the only Basecamp
-write `init` makes); Triage, Not now and Done are built in and never created.
+write `init` makes). Triage, Not now and Done are built in and never created: `init` finds them by
+the column type Basecamp gives them (`Kanban::Triage`, `Kanban::NotNowColumn`, `Kanban::DoneColumn`),
+so a board that retitled one (Triage as Queue, say) works as it is. The other three are found by
+exact title. `doctor` follows the stored column ids, so a renamed column is a note, not a problem.
 
 Without `--dry-run` it then:
 

@@ -12,9 +12,14 @@ CAPTAIN, ACTING = 33333333, 44444444
 COLS = {"Triage": 1, "Not now": 2, "Figuring it out": 3, "In progress": 4, "Ready for QA": 5, "Done": 6}
 
 
-def table(base, title, drop=()):
+TYPES = {"Triage": "Kanban::Triage", "Not now": "Kanban::NotNowColumn", "Done": "Kanban::DoneColumn"}
+
+
+def table(base, title, drop=(), retitle=None):
+    retitle = retitle or {}
     return {"id": base, "title": title,
-            "lists": [{"id": base + n, "title": c} for c, n in COLS.items() if c not in drop]}
+            "lists": [{"id": base + n, "title": retitle.get(c, c), "type": TYPES.get(c, "Kanban::Column")}
+                      for c, n in COLS.items() if c not in drop]}
 
 
 class Stub:
@@ -203,6 +208,26 @@ class InitTest(unittest.TestCase):
             self.init(create_missing=True).main()
         self.assertIn("built-in", str(e.exception))
         self.assertEqual(self.stub.writes(), [])
+
+    def test_built_in_columns_found_by_type_whatever_their_title(self):
+        self.stub.tables["200"] = table(200, "Engine", retitle={"Triage": "Queue", "Not now": "Parked", "Done": "Shipped"})
+        self.init().main()
+        cols = json.load(open(os.path.join(self.dir, "config.json")))["tables"]["engine"]
+        self.assertEqual((cols["Triage"], cols["Not now"], cols["Done"]), ("201", "202", "206"))
+
+    def test_regular_column_titled_like_a_built_in_one_is_not_it(self):
+        t = table(200, "Engine", drop=("Triage",))
+        t["lists"].append({"id": 999, "title": "Triage", "type": "Kanban::Column"})
+        self.stub.tables["200"] = t
+        with self.assertRaises(init_home.Refuse) as e:
+            self.init().main()
+        self.assertIn("no built-in 'Triage' column", str(e.exception))
+
+    def test_regular_columns_still_need_their_exact_title(self):
+        self.stub.tables["200"] = table(200, "Engine", retitle={"In progress": "Doing"})
+        with self.assertRaises(init_home.Refuse) as e:
+            self.init().main()
+        self.assertIn("no column named exactly 'In progress'", str(e.exception))
 
     def add_ideas(self, **kw):
         self.stub.project["dock"].append({"name": "kanban_board", "id": 500, "title": "Ideas", "enabled": True})

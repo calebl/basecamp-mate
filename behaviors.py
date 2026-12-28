@@ -22,6 +22,8 @@ from tools import (ACTION_ID, AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, N
                    recording_type, thread_count)
 
 COLUMNS = ("Triage", "Not now", "Figuring it out", "In progress", "Ready for QA", "Done")
+# Basecamp marks the built-in columns by type in a card table's lists[], so their titles may be anything.
+BUILT_IN_TYPES = {"Triage": "Kanban::Triage", "Not now": "Kanban::NotNowColumn", "Done": "Kanban::DoneColumn"}
 SLOW, SWEEP, DAY = 300, 3600, 86400  # seconds: the card mirror's, releases' and check-ins' cadence; the hourly repair sweep's; the backup's
 
 
