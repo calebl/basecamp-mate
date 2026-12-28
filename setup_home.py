@@ -426,7 +426,7 @@ class Setup:
                     session_alert=15 if chosen["session_alert"] else None,
                     pings=chosen["pings"], backup=backup or None, chats=chosen["chat"], no_keyring=True,
                     runner=lambda cmd, **kw: self.run(cmd, **{**kw, "env": bc_env()}),
-                    system=self.system, sync_dir=self.sync_dir, out=printed.append)
+                    system=self.system, sync_dir=self.sync_dir, out=printed.append, which=self.which)
         try:
             init.main()
         except Refuse as e:

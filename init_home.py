@@ -78,7 +78,7 @@ each button a step the owner checks to press it in Infinitary ("infinitary_cards
 The only Basecamp write is creating a missing regular column, and only with
 --create-missing-columns.
 """
-import argparse, hashlib, json, os, re, shutil, subprocess, sys
+import argparse, hashlib, json, os, re, shlex, shutil, subprocess, sys
 from zoneinfo import ZoneInfo
 
 from behaviors import BUILT_IN_TYPES, COLUMNS, INFINITARY_AXI
@@ -165,6 +165,36 @@ def unit_name(home):
 
 def sd_quote(s):
     return f'"{s}"' if re.search(r"\s", s) else s
+
+
+# What a systemd user unit's PATH holds when the unit names none; a user manager started from a login can differ, so a
+# tool outside these folders is named in the unit and one inside them is left alone.
+SYSTEMD_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
+
+
+def needed_tools(cfg):
+    """The programs the timer runs by bare name for this config: the basecamp CLI and python3 (run.sh) always; gh for
+    releases, advisories and the card mirror; tasks-axi and lavish-axi for the card mirror."""
+    mirror = bool(cfg.get("cards", bool(cfg.get("tables")))) and bool(cfg.get("tables"))
+    tools = ["basecamp", "python3"]
+    if mirror or cfg.get("releases") or cfg.get("advisories"):
+        tools.append("gh")
+    if mirror:
+        tools += ["tasks-axi", "lavish-axi"]
+    return tools
+
+
+def unit_environment(path):
+    """The Environment= value of a unit file's PATH, or None when it sets none."""
+    try:
+        for line in open(path):
+            if line.startswith("Environment="):
+                for part in shlex.split(line[len("Environment="):]):
+                    if part.startswith("PATH="):
+                        return part[len("PATH="):]
+    except OSError:
+        pass
+    return None
 
 
 def diff_fields(old, new):
@@ -691,18 +721,34 @@ class Init:
             self.account_people = everyone
         return self.account_people
 
-    def environment(self):
-        """The unit's Environment= lines: the file credential store when --no-keyring."""
-        return "Environment=BASECAMP_NO_KEYRING=1\n" if self.no_keyring else ""
+    def environment(self, cfg=None):
+        """The unit's Environment= lines: the file credential store when --no-keyring, and a PATH that holds the folder
+        of each tool the config needs as this shell found it. A systemd user unit does not inherit the shell's PATH, so
+        a tool in ~/.local/bin or an nvm folder is otherwise invisible to the timer. The found folders come first, so
+        the tool that was found wins, then the folders systemd would have used; no line when every tool is in those."""
+        lines = "Environment=BASECAMP_NO_KEYRING=1\n" if self.no_keyring else ""
+        extra = []
+        for tool in needed_tools(cfg or {}):
+            found = self.which(tool)
+            folder = os.path.dirname(os.path.abspath(found)) if found else None
+            if folder and folder not in SYSTEMD_PATH and folder not in extra:
+                extra.append(folder)
+        if extra:
+            node = self.which("node")  # tasks-axi and its kin start with #!/usr/bin/env node
+            folder = os.path.dirname(os.path.abspath(node)) if node else None
+            if folder and folder not in SYSTEMD_PATH and folder not in extra:
+                extra.append(folder)
+            lines += "Environment=" + sd_quote("PATH=" + ":".join(extra + list(SYSTEMD_PATH)).replace("%", "%%")) + "\n"
+        return lines
 
-    def units(self, config_path):
+    def units(self, config_path, cfg=None):
         name = unit_name(self.home)
         what = (f"Infinitary's first mate, state at {self.home}" if self.infinitary is not None
                 else f"the firstmate backlog at {self.home}")
         service = ("[Unit]\n"
                    + (f"Description=Relay Basecamp project {self.project} to {what}\n\n" if self.infinitary is not None else
                       f"Description=Mirror the firstmate backlog at {self.home} into Basecamp project {self.project}\n\n") +
-                   "[Service]\nType=oneshot\nTimeoutStartSec=240\n" + self.environment() +
+                   "[Service]\nType=oneshot\nTimeoutStartSec=240\n" + self.environment(cfg) +
                    f"ExecStart={sd_quote(os.path.join(self.sync_dir, 'run.sh'))} {sd_quote(self.home)} {sd_quote(config_path)}\n")
         timer = ("[Unit]\n"
                  f"Description=Basecamp sync for {what}, every 30 seconds\n\n"
@@ -773,7 +819,7 @@ class Init:
         for note in self.notes:
             self.out(note)
         if self.dry:
-            plan += self.system.install_timer(*self.units(config_path), dry=True)
+            plan += self.system.install_timer(*self.units(config_path, cfg), dry=True)
             plan += self.system.remove_service(unit_name(self.home) + "-listen", dry=True)
             plan += self.wake_check(dry=True)
             self.out("dry run, nothing written. Would:" if plan else "dry run: nothing to change")
@@ -802,7 +848,7 @@ class Init:
             with open(DEFAULTS) as src, open(defaults, "w") as f:
                 f.write(src.read())
         done = [p for p in plan if not p.startswith("create column")]
-        done += self.system.install_timer(*self.units(config_path), dry=False)
+        done += self.system.install_timer(*self.units(config_path, cfg), dry=False)
         done += self.system.remove_service(unit_name(self.home) + "-listen", dry=False)
         done += self.wake_check(dry=False)
         self.out("done:" if done else "nothing to change")

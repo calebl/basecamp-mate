@@ -55,7 +55,11 @@ Without `--dry-run` it then:
 - writes `<home>/data/basecamp-sync/config.json` (refusing if one exists and differs,
   unless `--force`) and creates the empty hand-kept side files that are missing;
 - installs and enables the systemd user units `basecamp-sync-<home path>.service` and
-  `.timer` (every 30 seconds, 240s cap), running this checkout's `run.sh`;
+  `.timer` (every 30 seconds, 240s cap), running this checkout's `run.sh`. A systemd user
+  unit does not get your shell's `PATH`, so the service records one: the folders of the
+  tools the config needs (`basecamp`, `python3`, plus `gh`, `tasks-axi` and `lavish-axi`
+  for the card mirror, and `node` beside them) as your shell found them, then systemd's
+  usual folders. No `PATH` line is written when every tool is already in those folders;
 - stops, disables and removes `basecamp-sync-<home path>-listen.service`, the retired
   event listener, if an earlier version installed it;
 - writes `<home>/state/basecamp-sync.check.sh` and registers it with the home's own
@@ -137,7 +141,8 @@ login (`auth status` under a 20-second timeout and `BASECAMP_NO_KEYRING=1`, rene
 expired token as `run.sh` would), the project and the dock tools the config names, each card
 table's columns by id and title, the agent's notifications (`/my/readings.json` readable,
 and fewer than Basecamp's 100 unread), the timer units (installed, pointing at files that
-exist, enabled and active) and a leftover listener service, the last `sync.log` line
+exist, enabled and active, and each tool the config needs found on the timer's own `PATH`, with the
+`PATH` as the fix when a tool is on your shell's `PATH` but not the timer's) and a leftover listener service, the last `sync.log` line
 (FAILED, or older than 20 minutes; a `FAILED duplicate run` names `basecamp-mate status`),
 the wake check's registration, and, with `participants` domains, that the login sees anyone's
 email address. For a home with the Infinitary target it checks the folder in place of the

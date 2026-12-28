@@ -117,8 +117,14 @@ Description=Mirror a firstmate backlog into its Basecamp project
 
 [Service]
 Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/src/basecamp-mate/run.sh %h/path/to/firstmate-home %h/path/to/firstmate-home/data/basecamp-sync/config.json
 ```
+
+The unit runs `basecamp`, `python3`, `gh`, `tasks-axi` and `lavish-axi` by name, and a systemd
+user unit's `PATH` lacks `~/.local/bin` and other folders of your own, so `PATH` must hold the
+folder of each (`init` writes this line for you; `basecamp-mate doctor` names a tool the timer
+cannot find).
 
 `~/.config/systemd/user/basecamp-sync.timer`:
 

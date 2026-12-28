@@ -116,7 +116,8 @@ class Axi(test_setup.Base):
     def doctor(self, have_axi):
         self.printed.clear()
         which = lambda n: None if n == "basecamp-axi" and not have_axi else "/usr/bin/" + n  # noqa: E731
-        return doctor.Doctor(runner=self.stub, system=self.system, which=which, out=self.printed.append).main()
+        return doctor.Doctor(runner=self.stub, system=self.system, which=which, out=self.printed.append,
+                              resolve=lambda n, path: "/usr/bin/" + n if "/usr/bin" in path.split(":") else None).main()
 
     def test_doctor_reports_it_as_optional_either_way(self):
         self.healthy()

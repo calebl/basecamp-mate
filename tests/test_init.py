@@ -182,7 +182,23 @@ class InitTest(unittest.TestCase):
         self.init(no_keyring=True).main()
         svc, _ = self.system.units[init_home.unit_name(self.home)]
         self.assertIn("Environment=BASECAMP_NO_KEYRING=1\n", svc)
-        self.assertNotIn("Environment=", self.init(no_keyring=False).units("c")[1])
+        self.assertNotIn("Environment=", self.init(no_keyring=False, which=lambda n: "/usr/bin/" + n).units("c")[1])
+
+    def test_the_unit_gets_the_path_the_tools_were_found_on(self):
+        """Source: a systemd user unit's PATH lacks ~/.local/bin, so a rebuilt host's sync failed on tasks-axi."""
+        found = {"basecamp": "/usr/bin/basecamp", "python3": "/usr/bin/python3", "gh": "/usr/bin/gh",
+                 "tasks-axi": "/home/me/.local/bin/tasks-axi", "lavish-axi": "/home/me/.local/bin/lavish-axi",
+                 "node": "/home/me/.nvm/bin/node"}
+        cfg = {"tables": {"server": {"table": "100"}}}
+        svc = self.init(no_keyring=False, which=found.get).units("c", cfg)[1]
+        self.assertIn('Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/local/sbin:/usr/local/bin:'
+                      '/usr/sbin:/usr/bin:/sbin:/bin\n', svc)
+        # a config with no card mirror needs neither tasks-axi nor lavish-axi, so their folder is left out
+        self.assertNotIn("/home/me", self.init(no_keyring=False, which=found.get).units("c", {})[1])
+
+    def test_a_path_with_a_percent_is_escaped_for_systemd(self):
+        svc = self.init(no_keyring=False, which=lambda n: "/opt/50%/bin/" + n).units("c", {})[1]
+        self.assertIn("Environment=PATH=/opt/50%%/bin:", svc)
 
     def test_missing_column_refused(self):
         self.stub.tables["200"] = table(200, "Engine", drop=("In progress",))
