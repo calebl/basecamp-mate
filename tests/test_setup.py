@@ -345,11 +345,20 @@ class DoctorTest(Base):
     def test_renamed_column_is_a_note_not_a_problem(self):
         self.healthy()
         for lst in self.stub.tables["100"]["lists"]:
-            if lst["title"] in ("Triage", "In progress"):
-                lst["title"] = "Queue" if lst["title"] == "Triage" else "Doing"
+            if lst["title"] == "Triage":
+                lst["title"] = "Queue"
         self.assertEqual(self.doctor(self.home), 0)
         self.assertIn("'Triage' is titled 'Queue'", self.text())
         self.assertNotIn("rename it back", self.text())
+
+    def test_renamed_regular_column_still_asks_to_rename_back(self):
+        self.healthy()
+        for lst in self.stub.tables["100"]["lists"]:
+            if lst["title"] == "In progress":
+                lst["title"] = "Doing"
+        self.assertEqual(self.doctor(self.home), 1)
+        self.assertIn("column 'In progress' was renamed to 'Doing'", self.text())
+        self.assertIn("rename it back to 'In progress'", self.text())
 
     def test_timer_not_running_and_failed_sync(self):
         self.healthy()

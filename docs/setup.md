@@ -48,7 +48,7 @@ creates a missing Figuring it out, In progress or Ready for QA column (the only 
 write `init` makes). Triage, Not now and Done are built in and never created: `init` finds them by
 the column type Basecamp gives them (`Kanban::Triage`, `Kanban::NotNowColumn`, `Kanban::DoneColumn`),
 so a board that retitled one (Triage as Queue, say) works as it is. The other three are found by
-exact title. `doctor` follows the stored column ids, so a renamed column is a note, not a problem.
+exact title. `doctor` notes a renamed built-in column (the sync follows its id) and still asks to rename Figuring it out, In progress or Ready for QA back, since `init` and `setup` find those by title.
 
 Without `--dry-run` it then:
 
