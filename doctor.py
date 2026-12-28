@@ -314,7 +314,7 @@ class Doctor:
                 self.bad(f"{what.capitalize()} runs {gone[0]}, which is gone (was basecamp-mate moved?).",
                          f"Fix: run  {SETUP}  again from where basecamp-mate is now.")
                 continue
-            self.unit_tools(path.replace(".timer", ".service") if unit.endswith(".timer") else path, cfg, config)
+            self.unit_tools(svc, cfg)
             enabled = self.system.systemctl("is-enabled", unit).stdout.strip()
             active = self.system.systemctl("is-active", unit).stdout.strip()
             if enabled != "enabled" or active != "active":
@@ -324,11 +324,18 @@ class Doctor:
             else:
                 self.ok(f"{what} is running")
 
-    def unit_tools(self, service, cfg, config):
-        """Each tool the config needs resolves on the PATH the timer runs with: the service's Environment= PATH, else
-        systemd's own. A tool that is on this shell's PATH but not the timer's is the usual rebuilt-host failure."""
-        unit_path = init_home.unit_environment(service)
-        search = unit_path if unit_path is not None else ":".join(init_home.SYSTEMD_PATH)
+    def unit_tools(self, service, cfg):
+        """Each tool the config needs resolves on the PATH the timer runs with, read from systemd as it applies it
+        (drop-ins included, specifiers resolved), else systemd's own default. A tool that is on this shell's PATH but not
+        the timer's is the usual rebuilt-host failure."""
+        search = ":".join(init_home.SYSTEMD_PATH)
+        try:
+            r = self.system.systemctl("show", "-p", "Environment", "--value", service)
+            for part in shlex.split(r.stdout) if r.returncode == 0 else ():
+                if part.startswith("PATH="):
+                    search = part[len("PATH="):]
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            pass
         for tool in init_home.needed_tools(cfg):
             if self.resolve(tool, search):
                 continue
@@ -337,14 +344,14 @@ class Doctor:
                 folder = os.path.dirname(os.path.abspath(found))
                 self.bad(f"The sync timer cannot find {tool}: it is at {found}, but the timer's PATH ({search}) lacks {folder}.",
                          f"Fix: run  {SETUP}  again, which records the PATH in the timer; or add a drop-in with\n"
-                         f"     systemctl --user edit {os.path.basename(service)}\n"
+                         f"     systemctl --user edit {service}\n"
                          f"     [Service]\n     Environment=PATH={folder}:{search}")
             elif tool == "python3":
                 self.bad("The sync timer cannot find python3.", "Fix: install Python 3.11 or newer.")
             else:
                 self.bad(f"{tool} is not installed, and the sync needs it.",
                          "Fix: install it" + (f" (the card mirror reads the task list with it), or turn the card mirror off with  {SETUP}"
-                                              if tool in ("tasks-axi", "lavish-axi") else "") + f", then run  {SETUP}  again.")
+                                              if tool in ("tasks-axi", "lavish-axi", "node") else "") + f", then run  {SETUP}  again.")
 
     def last_sync(self, config):
         log = os.path.join(os.path.dirname(config), "sync.log")

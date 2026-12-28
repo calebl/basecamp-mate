@@ -182,12 +182,11 @@ class InitTest(unittest.TestCase):
         self.init(no_keyring=True).main()
         svc, _ = self.system.units[init_home.unit_name(self.home)]
         self.assertIn("Environment=BASECAMP_NO_KEYRING=1\n", svc)
-        self.assertNotIn("Environment=", self.init(no_keyring=False, which=lambda n: "/usr/bin/" + n).units("c")[1])
+        self.assertNotIn("Environment=", self.init(no_keyring=False, which=lambda n: "/usr/bin/" + n).units("c", {})[1])
 
     def test_the_unit_gets_the_path_the_tools_were_found_on(self):
         """Source: a systemd user unit's PATH lacks ~/.local/bin, so a rebuilt host's sync failed on tasks-axi."""
-        found = {"basecamp": "/usr/bin/basecamp", "python3": "/usr/bin/python3", "gh": "/usr/bin/gh",
-                 "tasks-axi": "/home/me/.local/bin/tasks-axi", "lavish-axi": "/home/me/.local/bin/lavish-axi",
+        found = {"basecamp": "/usr/bin/basecamp", "python3": "/usr/bin/python3",                  "tasks-axi": "/home/me/.local/bin/tasks-axi", "lavish-axi": "/home/me/.local/bin/lavish-axi",
                  "node": "/home/me/.nvm/bin/node"}
         cfg = {"tables": {"server": {"table": "100"}}}
         svc = self.init(no_keyring=False, which=found.get).units("c", cfg)[1]

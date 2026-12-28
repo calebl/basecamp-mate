@@ -210,7 +210,10 @@ mirror creating tables and columns, the device-code sign-in, refusals, re-runs a
 test sync) and `doctor` (a healthy home and each failure: no config, a locked keyring, an
 expired login, a missing column, a stopped timer, a leftover listener, the unread cap, a
 failed or stale sync, an unregistered wake check, a missing home, two homes taking to-dos
-account-wide with one login) with the CLIs, `systemctl` and `run.sh` stubbed.
+account-wide with one login, and the timer's `PATH`: a tool on the shell's `PATH` but not the timer's, one installed
+nowhere, a drop-in `PATH`, `node` missing from it, `gh` not needed without releases) with the CLIs, `systemctl` and `run.sh` stubbed.
+`tests/test_init.py` also covers the `PATH` written into the unit from the folders the tools were found in (and its percent escape),
+and `tests/test_setup.py` that doctor finds every tool on the `PATH` setup wrote.
 `tests/test_inbox_replies.py` covers the inbox replies, with fm-inbox.sh's note and reply
 records written as it writes them: a reply to a chat-question note posted in the chat once
 with its read boost taken off (a handled note or one still waiting), no post again on later

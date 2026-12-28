@@ -458,7 +458,7 @@ class Doctor(test_setup.Base):
 
     def test_main_checks_an_infinitary_home_without_firstmate_checks(self):
         self.printed.clear()
-        d = doctor.Doctor(runner=self.runner, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=lambda n, path: "/usr/bin/" + n if "/usr/bin" in path.split(":") else None, out=self.printed.append)
+        d = doctor.Doctor(runner=self.runner, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=test_setup.resolve_in_usr_bin, out=self.printed.append)
         d.main(self.plain, self.inf_config)
         text = "\n".join(self.printed)
         self.assertIn(f"Infinitary home {self.plain}", text)

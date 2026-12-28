@@ -195,7 +195,7 @@ class Doctor(test_setup.Base):
                 cfg = json.load(f)
             with open(c, "w") as f:
                 json.dump(dict(cfg, **kw), f)
-        d = doctor.Doctor(runner=self.stub, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=lambda n, path: "/usr/bin/" + n if "/usr/bin" in path.split(":") else None, out=self.printed.append)
+        d = doctor.Doctor(runner=self.stub, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=test_setup.resolve_in_usr_bin, out=self.printed.append)
         d.homes = lambda: [(self.home, self.config), (home2, config2)]
         return d.main()
 

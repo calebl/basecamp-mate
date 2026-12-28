@@ -1,5 +1,5 @@
 """Unit tests for `basecamp-mate setup` and `basecamp-mate doctor`, with the basecamp CLI, systemctl and run.sh stubbed."""
-import copy, json, os, shutil, subprocess, sys, tempfile, time, unittest
+import copy, json, os, shlex, shutil, subprocess, sys, tempfile, time, unittest
 from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -114,6 +114,11 @@ class Stub:
         return [a for a in self.calls if a[:2] in (["tools", "create"], ["tools", "enable"], ["cards", "column"])]
 
 
+def resolve_in_usr_bin(tool, path):
+    """doctor's resolve seam for a host whose every tool is in /usr/bin, whatever this machine has installed."""
+    return "/usr/bin/" + tool if "/usr/bin" in path.split(":") else None
+
+
 class System(FakeSystem):
     """FakeSystem with systemctl answered by the stub, for doctor's service checks."""
 
@@ -121,7 +126,14 @@ class System(FakeSystem):
         super().__init__()
         self.runner, self.unit_dir = runner, unit_dir
 
+    dropins = ()  # Environment= lines a drop-in adds, as `systemctl edit` would
+
     def systemctl(self, *args):
+        if args[:4] == ("show", "-p", "Environment", "--value"):
+            # What systemd prints: every Environment= line merged, specifiers resolved ('%%' is a literal percent).
+            lines = open(os.path.join(self.unit_dir, args[4])).read().splitlines() + list(self.dropins)
+            parts = [p for ln in lines if ln.startswith("Environment=") for p in shlex.split(ln[len("Environment="):])]
+            return SimpleNamespace(stdout=" ".join(shlex.quote(p.replace("%%", "%")) for p in parts) + "\n", stderr="", returncode=0)
         return self.runner(["systemctl", "--user", *args])
 
 
@@ -282,7 +294,7 @@ class SetupTest(Base):
 class DoctorTest(Base):
     def doctor(self, home=None):
         self.printed.clear()
-        d = doctor.Doctor(runner=self.stub, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=lambda n, path: "/usr/bin/" + n if "/usr/bin" in path.split(":") else None, out=self.printed.append)
+        d = doctor.Doctor(runner=self.stub, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=resolve_in_usr_bin, out=self.printed.append)
         return d.main(home)
 
     def healthy(self):
@@ -309,36 +321,74 @@ class DoctorTest(Base):
         self.assertIn("Everything looks good.", self.text())
         self.assertIn(f"\n{self.home}", self.text())  # found from the unit files
 
+    TOOL_HOMES = {"tasks-axi": "/home/me/.local/bin", "lavish-axi": "/home/me/.local/bin", "node": "/home/me/.nvm/bin"}
+
+    def shell_which(self, missing=()):
+        return lambda n: None if n in missing else self.TOOL_HOMES.get(n, "/usr/bin") + "/" + n
+
+    @staticmethod
+    def resolve_where_installed(tool, path):
+        """A tool resolves on a PATH that holds the folder it is installed in."""
+        folder = DoctorTest.TOOL_HOMES.get(tool, "/usr/bin")
+        return folder + "/" + tool if folder in path.split(":") else None
+
+    def unit_doctor(self, which):
+        return doctor.Doctor(runner=self.stub, system=self.system, out=self.printed.append, which=which,
+                             resolve=self.resolve_where_installed)
+
+    def strip_unit_path(self):
+        """A unit as written before the PATH was recorded."""
+        unit = os.path.join(self.system.unit_dir, init_home.unit_name(self.home) + ".service")
+        text = open(unit).read()
+        with open(unit, "w") as f:
+            f.write("".join(ln for ln in text.splitlines(True) if not ln.startswith("Environment=PATH=")))
+
     def test_a_tool_off_the_timers_path_is_named_with_the_path_fix(self):
         """Source: the timer failed on tasks-axi installed in ~/.local/bin; doctor said to install it."""
         self.healthy()
-        unit = os.path.join(self.system.unit_dir, init_home.unit_name(self.home) + ".service")
-        with open(unit) as f:
-            text = f.read()
-        with open(unit, "w") as f:  # a unit as written before the PATH was recorded
-            f.write("".join(ln for ln in text.splitlines(True) if not ln.startswith("Environment=PATH=")))
-        d = doctor.Doctor(runner=self.stub, system=self.system, out=self.printed.append,
-                          which=lambda n: "/home/me/.local/bin/" + n if n == "tasks-axi" else "/usr/bin/" + n,
-                          resolve=lambda n, path: None if n == "tasks-axi" else "/usr/bin/" + n)
+        self.strip_unit_path()
         self.printed.clear()
-        self.assertEqual(d.main(self.home), 1)
+        self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 1)
         self.assertIn("The sync timer cannot find tasks-axi: it is at /home/me/.local/bin/tasks-axi", self.text())
         self.assertIn("Environment=PATH=/home/me/.local/bin:/usr/local/sbin", self.text())
         self.assertNotIn("install it", self.text())
 
     def test_a_tool_that_is_installed_nowhere_is_named_as_missing(self):
         self.healthy()
-        d = doctor.Doctor(runner=self.stub, system=self.system, out=self.printed.append,
-                          which=lambda n: None if n == "tasks-axi" else "/usr/bin/" + n,
-                          resolve=lambda n, path: None if n == "tasks-axi" else "/usr/bin/" + n)
+        self.strip_unit_path()
         self.printed.clear()
-        self.assertEqual(d.main(self.home), 1)
+        self.assertEqual(self.unit_doctor(self.shell_which(missing=("tasks-axi",))).main(self.home), 1)
         self.assertIn("tasks-axi is not installed, and the sync needs it.", self.text())
 
+    def test_a_drop_in_path_counts_as_the_timers_path(self):
+        """The fix doctor names, systemctl edit, adds a drop-in, so reading only the main unit file would never clear it."""
+        self.healthy()
+        self.strip_unit_path()
+        self.system.dropins = ["Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/bin"]
+        self.printed.clear()
+        self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 0, self.text())
+
+    def test_node_must_be_on_the_timers_path_too(self):
+        """tasks-axi and lavish-axi start with node, so a PATH that holds only their folder still fails the mirror."""
+        self.healthy()
+        self.strip_unit_path()
+        self.system.dropins = ["Environment=PATH=/home/me/.local/bin:/usr/bin"]
+        self.printed.clear()
+        self.assertEqual(self.unit_doctor(self.shell_which()).main(self.home), 1)
+        self.assertIn("The sync timer cannot find node: it is at /home/me/.nvm/bin/node", self.text())
+
+    def test_gh_is_not_needed_without_releases_or_advisories(self):
+        self.healthy()
+        self.strip_unit_path()
+        self.system.dropins = ["Environment=PATH=/home/me/.local/bin:/home/me/.nvm/bin:/usr/bin"]
+        self.printed.clear()
+        self.assertEqual(self.unit_doctor(self.shell_which(missing=("gh",))).main(self.home), 0, self.text())
+
     def test_the_path_init_records_satisfies_the_check(self):
-        """Setup under a shell whose PATH holds ~/.local/bin writes a unit that doctor then finds every tool on."""
-        tools = {"tasks-axi", "lavish-axi"}
-        which = lambda n: "/home/me/.local/bin/" + n if n in tools else "/usr/bin/" + n  # noqa: E731
+        """Setup under a shell whose PATH holds home folders writes a unit that doctor then finds every tool on, a
+        folder with a percent sign included."""
+        TOOL_HOMES = dict(self.TOOL_HOMES, node="/opt/50%/bin")
+        which = lambda n: TOOL_HOMES.get(n, "/usr/bin") + "/" + n  # noqa: E731
         with open(os.path.join(self.home, "data", "projects.md"), "w") as f:
             f.write("- engine [direct-PR] - the engine\n")
         self.stub.dock.append({"name": "kanban_board", "id": 100, "title": "engine", "enabled": True})
@@ -347,17 +397,14 @@ class DoctorTest(Base):
         prompter = setup_home.Prompter(answers, interactive=False, inp=None, out=self.printed.append)
         setup_home.Setup(prompter, runner=self.stub, system=self.system, which=which, sync_dir=self.repo,
                          out=self.printed.append).main()
-        service = next(u[0] for u in self.system.units.values())
         os.makedirs(self.system.unit_dir, exist_ok=True)
-        path = os.path.join(self.system.unit_dir, "u.service")
-        with open(path, "w") as f:
-            f.write(service)
+        with open(os.path.join(self.system.unit_dir, "u.service"), "w") as f:
+            f.write(next(u[0] for u in self.system.units.values()))
+        self.assertIn("/opt/50%%/bin", next(u[0] for u in self.system.units.values()))
         d = doctor.Doctor(runner=self.stub, system=self.system, out=self.printed.append, which=which,
-                          resolve=lambda n, p: next((f + "/" + n for f in p.split(":") if (f, n) in
-                                                     {("/usr/bin", "basecamp"), ("/usr/bin", "python3"), ("/usr/bin", "gh"),
-                                                      ("/home/me/.local/bin", "tasks-axi"), ("/home/me/.local/bin", "lavish-axi")}), None))
+                          resolve=lambda n, p: n if TOOL_HOMES.get(n, "/usr/bin") in p.split(":") else None)
         self.printed.clear()
-        d.unit_tools(path, json.load(open(self.config)), self.config)
+        d.unit_tools("u.service", json.load(open(self.config)))
         self.assertNotIn("✗", self.text())
 
     def test_too_old_cli(self):
@@ -467,7 +514,7 @@ class DoctorTest(Base):
         home2 = os.path.join(self.tmp, "home2")
         shutil.copytree(self.home, home2)
         config2 = os.path.join(home2, "data", "basecamp-sync", "config.json")
-        d = doctor.Doctor(runner=self.stub, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=lambda n, path: "/usr/bin/" + n if "/usr/bin" in path.split(":") else None, out=self.printed.append)
+        d = doctor.Doctor(runner=self.stub, system=self.system, which=lambda n: "/usr/bin/" + n, resolve=resolve_in_usr_bin, out=self.printed.append)
         d.homes = lambda: [(self.home, self.config), (home2, config2)]
         self.assertEqual(d.main(), 1)
         self.assertIn(f"2 homes take to-dos assigned anywhere in account {ACCOUNT} with the sign-in 'firstmate'", self.text())

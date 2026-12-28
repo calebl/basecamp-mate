@@ -57,8 +57,8 @@ Without `--dry-run` it then:
 - installs and enables the systemd user units `basecamp-sync-<home path>.service` and
   `.timer` (every 30 seconds, 240s cap), running this checkout's `run.sh`. A systemd user
   unit does not get your shell's `PATH`, so the service records one: the folders of the
-  tools the config needs (`basecamp`, `python3`, plus `gh`, `tasks-axi` and `lavish-axi`
-  for the card mirror, and `node` beside them) as your shell found them, then systemd's
+  tools the config needs (`basecamp` and `python3`; `gh` for releases and advisories;
+  `tasks-axi`, `lavish-axi` and the `node` they start with for the card mirror) as your shell found them, then systemd's
   usual folders. No `PATH` line is written when every tool is already in those folders;
 - stops, disables and removes `basecamp-sync-<home path>-listen.service`, the retired
   event listener, if an earlier version installed it;
@@ -141,7 +141,7 @@ login (`auth status` under a 20-second timeout and `BASECAMP_NO_KEYRING=1`, rene
 expired token as `run.sh` would), the project and the dock tools the config names, each card
 table's columns by id and title, the agent's notifications (`/my/readings.json` readable,
 and fewer than Basecamp's 100 unread), the timer units (installed, pointing at files that
-exist, enabled and active, and each tool the config needs found on the timer's own `PATH`, with the
+exist, enabled and active, and each tool the config needs found on the timer's own `PATH` as systemd applies it, drop-ins included, with the
 `PATH` as the fix when a tool is on your shell's `PATH` but not the timer's) and a leftover listener service, the last `sync.log` line
 (FAILED, or older than 20 minutes; a `FAILED duplicate run` names `basecamp-mate status`),
 the wake check's registration, and, with `participants` domains, that the login sees anyone's
