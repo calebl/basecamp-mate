@@ -30,7 +30,7 @@ from setup_home import Basecamp
 
 
 class Restore:
-    def __init__(self, home, since=None, create_columns=None, download=None, dry=False, no_keyring=True,
+    def __init__(self, home, since=None, create_columns=None, download=None, dry=False,
                  confirm=None, runner=subprocess.run, system=None, sync_dir=init_home.HERE, out=print,
                  which=shutil.which):
         """`create_columns` and `download` are True (do it), False (do not) or None (ask `confirm(question, default)`,
@@ -38,12 +38,13 @@ class Restore:
         self.home = os.path.abspath(home)
         self.dir = os.path.join(self.home, "data", "basecamp-sync")
         self.config = os.path.join(self.dir, "config.json")
-        self.dry, self.no_keyring = dry, no_keyring
+        self.dry = dry
         self.create_columns, self.download = create_columns, download
         self.confirm = confirm or (lambda question, default: False)
         self.run, self.system, self.sync_dir, self.out, self.which = runner, system, sync_dir, out, which
         self.since = None if since is None else self.parse_since(since)
         self.notes, self.failed = [], []
+        self.column_ids_replaced = False  # config.json then differs from the one that was kept, in those ids only
 
     @staticmethod
     def parse_since(text):
@@ -91,7 +92,7 @@ class Restore:
             return problems, missing
         dock = {str(d.get("id")): d for d in (out.get("data") or {}).get("dock") or []}
         self.check_dock(cfg, dock, problems)
-        for board, t in sorted((cfg.get("tables") or {}).items()):
+        for board, t in sorted((cfg.get("tables") or {}).items() if self.cards_on(cfg) else ()):
             self.check_table(bc, cfg, board, t, problems, missing)
         self.check_backup(bc, cfg, problems)
         if (cfg.get("inbox") or {}).get("target") == "infinitary":
@@ -107,20 +108,13 @@ class Restore:
         return problems, missing
 
     @staticmethod
+    def cards_on(cfg):
+        """The sync's own rule for the card mirror: on with card tables, unless "cards" is false."""
+        return bool(cfg.get("cards", bool(cfg.get("tables"))))
+
+    @staticmethod
     def check_dock(cfg, dock, problems):
-        wants = [(c.get("chat") if isinstance(c, dict) else c, "chat") for c in cfg.get("chats") or []]
-        if cfg.get("message_board"):
-            wants.append((cfg["message_board"], "Message Board"))
-        todos = cfg.get("todos") or {}
-        if todos.get("todoset") and str(todos.get("project") or cfg["project"]) == str(cfg["project"]):
-            wants.append((todos["todoset"], "To-dos"))
-        for q in (cfg.get("checkins") or {}).get("questionnaires", []):
-            wants.append((q, "Automatic Check-ins"))
-        if (cfg.get("releases") or {}).get("board"):
-            wants.append((cfg["releases"]["board"], "release Message Board"))
-        if (cfg.get("session_alert") or {}).get("chat"):
-            wants.append((cfg["session_alert"]["chat"], "session alert chat"))
-        for tid, what in wants:
+        for tid, what in init_home.dock_tools(cfg):
             d = dock.get(str(tid))
             if not d or not d.get("enabled"):
                 problems.append(f"the project's {what} tool ({tid}) is {'turned off' if d else 'gone'}; turn it back on or "
@@ -171,10 +165,11 @@ class Restore:
     def init(self, cfg):
         """An Init for this config, used only for what it builds from it: the units, the wake check and the side files."""
         inbox = cfg.get("inbox")
-        axi = inbox.get("axi") if isinstance(inbox, dict) and inbox.get("target") == "infinitary" else None
+        # "" is Init's value for finding infinitary-axi on PATH, as the sync does when the config names none
+        axi = (inbox.get("axi") or "") if isinstance(inbox, dict) and inbox.get("target") == "infinitary" else None
         return Init(f"https://app.basecamp.com/{cfg['account']}/projects/{cfg['project']}", cfg.get("profile") or "default",
-                    self.home, cards=bool(cfg.get("tables")), inbox=inbox is not None, infinitary=axi,
-                    no_keyring=self.no_keyring, dry=self.dry, system=self.system, sync_dir=self.sync_dir, out=self.out,
+                    self.home, cards=self.cards_on(cfg), inbox=inbox is not None, infinitary=axi,
+                    no_keyring=True, dry=self.dry, system=self.system, sync_dir=self.sync_dir, out=self.out,
                     which=self.which)
 
     # --- changes ---
@@ -198,6 +193,7 @@ class Restore:
         with open(tmp, "wb") as f:
             f.write(text.encode("utf-8"))
         os.replace(tmp, self.config)
+        self.column_ids_replaced = True
         self.out(f"created column {col!r} in {board!r}: {nid} (was {old})")
 
     def download_state(self, bc, cfg):
@@ -347,9 +343,6 @@ def cli(argv, **kw):
                     help="create a missing Figuring it out, In progress or Ready for QA column (asks when neither is given)")
     ap.add_argument("--download-backup", action=argparse.BooleanOptionalAction, default=None,
                     help='with "backup" in the config, first download the state files from that folder (asks when neither is given)')
-    ap.add_argument("--keyring", action="store_true",
-                    help="let the units use the system keyring; they otherwise run with BASECAMP_NO_KEYRING=1 (the file "
-                         "credential store), as setup makes them")
     ap.add_argument("--dry-run", action="store_true", help="read and check, print the plan; write nothing")
     a = ap.parse_args(argv)
 
@@ -361,7 +354,7 @@ def cli(argv, **kw):
         return default if not got else got.startswith("y")
     try:
         restore = Restore(a.home, since=a.since, create_columns=a.create_missing_columns, download=a.download_backup,
-                          dry=a.dry_run, no_keyring=not a.keyring, confirm=confirm, **kw)
+                          dry=a.dry_run,  confirm=confirm, **kw)
         restore.main()
     except Refuse as e:
         print(e, file=sys.stderr)

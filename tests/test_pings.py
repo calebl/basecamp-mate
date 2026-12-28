@@ -84,6 +84,20 @@ class Reader(PingBase):
         self.assertEqual(self.state()["pings"][str(CHAT)]["cursor"], 1)
         self.assertIn("since", self.state())
 
+    def test_a_restore_with_no_ping_state_relays_the_lines_after_its_catch_up_time(self):
+        # Intent: `restore --since` on a rebuilt home (no pings.json) relays what the owner wrote in a Ping after that time.
+        self.stub.lines[str(CHAT)] = [ping_line(1, at="2099-01-01T11:00:00Z"), ping_line(2, at="2099-01-01T13:00:00Z")]
+        self.stub.readings["unreads"] = [reading(updated="2099-01-01T13:00:00Z")]
+        for name in ("pings.json", "notifications.json"):
+            if os.path.exists(os.path.join(self.cfgdir, name)):
+                os.remove(os.path.join(self.cfgdir, name))
+        with open(os.path.join(self.cfgdir, "notifications.json"), "w") as f:
+            json.dump({"catch_up_from": "2099-01-01T12:00:00Z"}, f)
+        self.poll()
+        self.assertEqual([(r["kind"], r["line"]) for r in self.pending()], [("ping", 2)])
+        self.assertEqual(self.state()["since"], "2099-01-01T12:00:00Z")
+        self.assertEqual(self.stub.marked, [[str(CHAT)]])
+
     def test_a_ping_first_seen_later_is_relayed_from_its_first_line(self):
         self.poll()
         self.stub.readings["unreads"].append(reading(OTHER_CIRCLE, OTHER_CHAT))

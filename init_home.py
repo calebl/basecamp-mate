@@ -201,6 +201,23 @@ def write_missing_files(directory, side_files):
     return created
 
 
+def dock_tools(cfg):
+    """[(dock tool id, what it is)] for every project dock tool `cfg` names, which doctor and restore each check is on."""
+    wants = [(c.get("chat") if isinstance(c, dict) else c, "chat") for c in cfg.get("chats") or []]
+    if cfg.get("message_board"):
+        wants.append((cfg["message_board"], "Message Board"))
+    todos = cfg.get("todos") or {}
+    if todos.get("todoset") and str(todos.get("project") or cfg["project"]) == str(cfg["project"]):
+        wants.append((todos["todoset"], "To-dos"))
+    for q in (cfg.get("checkins") or {}).get("questionnaires", []):
+        wants.append((q, "Automatic Check-ins"))
+    if (cfg.get("releases") or {}).get("board"):
+        wants.append((cfg["releases"]["board"], "release Message Board"))
+    if (cfg.get("session_alert") or {}).get("chat"):
+        wants.append((cfg["session_alert"]["chat"], "session alert chat"))
+    return wants
+
+
 def diff_fields(old, new):
     return sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
 

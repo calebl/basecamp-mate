@@ -144,7 +144,7 @@ inbox delivery, account-wide mentions, Pings and assigned to-dos or steps can be
 5. With `--since <time>` (a date, or a date and time with a zone), and no saved notification cursors,
    leaves a catch-up time for the first run: see [Notifications](notifications.md#catching-up-after-a-restore).
    Saved cursors, such as the ones in a downloaded `notifications.json`, make `--since` unnecessary.
-6. Installs and enables the home's timer units (with `BASECAMP_NO_KEYRING=1` unless `--keyring`)
+6. Installs and enables the home's timer units (with `BASECAMP_NO_KEYRING=1`, as setup makes them)
    and registers the wake check that matches the config: the failures-only one when `inbox` is set,
    the full one otherwise, none for an Infinitary home.
 

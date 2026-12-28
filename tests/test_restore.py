@@ -1,6 +1,6 @@
 """Tests for `basecamp-mate restore`: a home brought up from the config.json it already has, on a rebuilt computer.
 
-Intent (PER2-23, part restore-home): keep config.json byte for byte; check every id it names and stop on any that is gone,
+Intent: keep config.json byte for byte; check every id it names and stop on any that is gone,
 offering to create a missing creatable column; create missing side files; install the timer units and the wake check that
 match the config; offer to download the state files from the backup folder first; let the restore name a time to catch up
 from. The basecamp CLI and systemd sit behind the same seams the init and setup tests use.
@@ -171,6 +171,25 @@ class KeepsTheConfig(RestoreBase):
         self.write_config(inbox={"target": "infinitary", "axi": os.path.join(self.tmp, "gone-axi")}, session_alert=None,
                           tables=None, repos=None, cards=False)
         self.assertIn("gone-axi is not a program", self.refused())
+
+    def test_an_infinitary_config_without_axi_finds_it_on_path_as_the_sync_does(self):
+        axi = os.path.join(self.tmp, "infinitary-axi")
+        open(axi, "w").write("#!/bin/sh\n")
+        os.chmod(axi, 0o755)
+        os.rmdir(os.path.join(self.home, "state"))
+        self.write_config(inbox={"target": "infinitary"}, session_alert=None, tables=None, repos=None, cards=False)
+        self.restore(which=lambda name: axi).main()
+        (unit,) = self.system.units.values()
+        self.assertIn("Infinitary's first mate", unit[0])
+        self.assertEqual(self.system.checks, {})
+
+    def test_a_home_with_the_card_mirror_off_never_reads_or_repairs_its_tables(self):
+        self.write_config(cards=False)
+        del self.stub.tables["200"]
+        self.restore(create_columns=True).main()
+        self.assertFalse(any("card_tables" in " ".join(c) for c in self.stub.calls))
+        self.assertEqual(self.stub.writes(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "extra-repos.json")))  # a mirror's side file
 
     def test_side_files_already_there_are_left_alone(self):
         self.write_config()

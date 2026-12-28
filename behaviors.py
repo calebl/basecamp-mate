@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from tools import (ACTION_ID, AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, NOT_FOUND, THREADS, VERSION, CardGone,
-                   InfinitaryDown, history, item_recording, now_iso, parse_reading, parse_time, plain_lines,
+                   InfinitaryDown, history, item_recording, later_than, now_iso, parse_reading, parse_time, plain_lines,
                    recording_type, thread_count)
 
 COLUMNS = ("Triage", "Not now", "Figuring it out", "In progress", "Ready for QA", "Done")
@@ -2324,7 +2324,7 @@ class Notifications(Behavior):
         unread = {str(r.get("id")) for r in data.get("unreads") or []}
         readings = sorted((data.get("unreads") or []) + (data.get("reads") or []), key=stamp)
         first, first_boosts = "items" not in state, "boosts" not in state  # boosts unread on the first run seed later
-        since = self.catch_up_from(state) if first else None
+        since = t.catch_up_since() if first else None
         caught = lambda r: since is not None and later_than(stamp(r), since)  # noqa: E731
         cursors, seen = state.get("items") or {}, set(state.get("boosts") or [])
         self.watched = t.watches() if self.others["chat-watch"].on else {}
@@ -2384,9 +2384,10 @@ class Notifications(Behavior):
         if old:
             t.log(f"notifications: {len(old)} notification(s) from before the last read seeded, not replayed: {', '.join(sorted(old))}")
         if since is not None:
-            t.log(f"notifications: caught up from {since.isoformat()}: {sum(1 for r in readings if caught(r))} newer "
-                  f"notification(s) relayed, {len(older)} older unread one(s) marked read")
-        if first:
+            handled_new = sum(1 for r in readings if caught(r) and str(r.get("id")) in handled)
+            t.log(f"notifications: caught up from {since.isoformat()}: {handled_new} newer notification(s) handled, "
+                  f"{len(older)} older unread one(s) marked read; {len(boosts or [])} boost(s) seeded")
+        elif first:
             t.log(f"notifications: started; {len(readings)} notification(s) and {len(boosts or [])} boost(s) seeded, none replayed")
         if done and self.others["inbox-delivery"].on:
             self.others["inbox-delivery"].deliver()
@@ -2401,18 +2402,6 @@ class Notifications(Behavior):
             return self.others["pings"].on
         return (parse_reading(r)["bucket"] == self.t.project or self.anywhere
                 or self.others["assigned-todos"].account_wide)
-
-    def catch_up_from(self, state):
-        """The time `basecamp-mate restore --since` left in state["catch_up_from"], as an aware datetime; None when unset
-        or unreadable (the run then seeds everything, as it always did)."""
-        at = state.get("catch_up_from")
-        if not at:
-            return None
-        try:
-            return parse_time(at)
-        except ValueError:
-            self.t.log(f"notifications: catch_up_from {at!r} is not a time; seeding every notification instead")
-            return None
 
     def read(self, want, groups):
         """Run each reader `want` names once, in order; returns the groups whose reader had a failed call."""
@@ -2731,15 +2720,6 @@ def on_thread(rec, thread):
 def topic(r):
     """A notification's thread title: its title without the "Re: " a comment's carries."""
     return re.sub(r"^Re: ", "", r.get("title") or "") or None
-
-
-def later_than(at, since):
-    """True when ISO time `at` is after the aware datetime `since`, comparing instants whatever zone each is written in;
-    an unreadable `at` is not later (it is seeded, never relayed)."""
-    try:
-        return parse_time(at) > since
-    except ValueError:
-        return False
 
 
 def stamp(r):

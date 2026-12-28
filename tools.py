@@ -112,6 +112,7 @@ class Tools:
         self.config_path = os.path.abspath(config_path)
         self.dir = os.path.dirname(self.config_path)
         self.held = set()
+        self._catch_up = False  # catch_up_since's answer once known (None: no catch-up)
         self.notices = set()  # notices on a `comments list` that are not a truncation, each logged once
         # Projects of watched chats (`sync.py watch`) another live home on this login reads as its project, set by
         # Sync.claim each run: those chats are skipped, so that home reads them alone.
@@ -1027,6 +1028,21 @@ class Tools:
         if not self.dry:
             rec.setdefault("card_boost_seen", [])
 
+    def catch_up_since(self):
+        """The time `basecamp-mate restore --since` left in notifications.json as "catch_up_from", as an aware datetime, while
+        the notifications behavior has no cursors yet (no "items"); None otherwise or when it is not a time. A reader with no
+        state of its own starts there instead of at now, so what arrived after it is relayed, not skipped. Asked once per run:
+        the notifications behavior drops the key when its first run ends, and the readers that run after it still need it."""
+        if self._catch_up is False:
+            state = self.load("notifications.json", {})
+            at = None if "items" in state else state.get("catch_up_from")
+            try:
+                self._catch_up = parse_time(at) if at else None
+            except ValueError:
+                self.log(f"notifications: catch_up_from {at!r} is not a time; seeding every notification instead")
+                self._catch_up = None
+        return self._catch_up
+
     def read_chats(self, chats, every_line=(), addressed=()):
         """Record the chat lines of the people listened to in `chats` as chat-question records.
 
@@ -1037,13 +1053,15 @@ class Tools:
         line is recorded. `addressed` holds line ids a notification says address the
         acting user (an @mention, or a Campfire reply to one of its lines, which carries
         no mention): each is recorded like a question, even when the cursor has passed
-        it, unless it already was. A chat whose chats.json record has a "bucket" (a chat
+        it, unless it already was. With a restore's catch-up time (catch_up_since) a chat with no cursor still starts
+        its cursor at its newest line, but records the lines created after that time as it would any new line. A chat whose chats.json record has a "bucket" (a chat
         watched or mentioned in another project of the account) is read there, and its
         records carry that `project`; a line already recorded is never recorded again, and
         a watched chat never records a line at or before its watch's starting line ("after"),
         whatever notification names it. A dry run reads and logs only.
         """
         state = self.load("chats.json", {})
+        since = self.catch_up_since()
         for chat in chats:
             rec = dict(state.get(chat, {}))
             bucket = str(rec.get("bucket") or self.project)
@@ -1064,7 +1082,8 @@ class Tools:
                 if lid <= cursor and not late:
                     continue
                 cursor = max(cursor, lid)
-                if first or lid in rec.get("lines", []):
+                caught = first and since is not None and later_than(ln.get("created_at"), since)
+                if (first and not caught) or lid in rec.get("lines", []):
                     continue
                 content = ln.get("content", "")
                 if not self.hears(ln.get("creator"), bucket=bucket):
@@ -1658,7 +1677,8 @@ class Tools:
             self.log("pings: the acting user is the owner, unset or unknown; Pings not read")
             return
         state = self.load("pings.json", {})
-        since = state.get("since") or now_iso()
+        caught = self.catch_up_since()
+        since = state.get("since") or (caught.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if caught else now_iso())
         try:
             convs = self.ping_conversations()[:limit] if convs is None else convs
         except RuntimeError as e:
@@ -4123,6 +4143,15 @@ def parse_time(at):
     when unreadable."""
     when = datetime.fromisoformat(str(at).replace("Z", "+00:00"))
     return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+
+def later_than(at, since):
+    """True when ISO time `at` is after the aware datetime `since`, comparing instants whatever zone each is written
+    in; an unreadable `at` is not later (it is seeded, never relayed)."""
+    try:
+        return parse_time(at) > since
+    except ValueError:
+        return False
 
 
 def history(at, since, slack=60):

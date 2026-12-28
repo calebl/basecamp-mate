@@ -89,6 +89,12 @@ class Stub:
                 if str(d["id"]) == args[2]:
                     d["enabled"] = True
             return done({})
+        if args[:2] == ["uploads", "list"]:
+            return done([{"id": 7, "filename": "map.json"}])
+        if args[:2] == ["files", "download"]:  # the backup's copy is half uploaded
+            with open(os.path.join(args[args.index("--out") + 1], "map.json"), "w") as f:
+                f.write('{"half')
+            return done({})
         if args[:3] == ["cards", "column", "create"]:
             self.next_id += 1
             t = self.tables[args[args.index("--card-table") + 1]]
@@ -104,6 +110,8 @@ class Stub:
                 return done(self.people if path.endswith("=1") else [])
             if path == "/my/profile.json":
                 return done({"id": ACTING, "name": "Firstmate"})
+            if path == f"/buckets/{PROJECT}/vaults/4242.json":
+                return done({"title": "Backups"})
             if path == "/my/readings.json":
                 return done({"unreads": [{"id": i} for i in range(self.unread)], "reads": []})
             if "/card_tables/" in path:
@@ -282,7 +290,7 @@ class SetupTest(Base):
             self.setup(project=PROJECT, replace=False)
 
     def test_an_existing_home_can_be_restored_from_its_own_config(self):
-        # Intent (PER2-23 restore-home): setup offers to keep the config and bring the home up from it, not only to replace or stop.
+        # Intent: setup offers to keep the config and bring the home up from it, not only to replace or stop.
         self.setup(project=PROJECT, checkins=False)
         with open(self.config, "a") as f:
             f.write("\n")  # hand-touched: any rewrite would lose this
@@ -296,6 +304,16 @@ class SetupTest(Base):
         self.assertEqual(list(self.system.checks), ["basecamp-sync"])
         self.assertIn("Brought the home up from its settings", self.text())
         self.assertNotIn("A few questions", self.text())
+
+    def test_a_restore_that_could_not_restore_a_backup_file_does_not_say_all_is_well(self):
+        self.setup(project=PROJECT, checkins=False)
+        cfg = json.load(open(self.config))
+        with open(self.config, "w") as f:
+            json.dump({**cfg, "backup": {"project": int(PROJECT), "vault": 4242}}, f)
+        self.printed.clear()
+        self.assertEqual(self.setup(existing="restore", download_backup=True), 1)
+        self.assertIn("these backup files were not restored: map.json", self.text())
+        self.assertNotIn("Brought the home up", self.text())
 
     def test_an_existing_home_can_be_left_alone_or_replaced_by_choice(self):
         self.setup(project=PROJECT, checkins=False)
@@ -520,7 +538,7 @@ class DoctorTest(Base):
         self.assertIn("100 unread Basecamp notifications, Basecamp's limit", self.text())
 
     def test_wake_check_script_missing_is_fixed_by_restore_which_writes_it(self):
-        # Intent (PER2-23 restore-home): the fix must work on a rebuilt computer, where fm-check-register.sh has no script to register.
+        # Intent: the fix must work on a rebuilt computer, where fm-check-register.sh has no script to register.
         self.healthy()
         self.system.checks.clear()
         self.assertEqual(self.doctor(self.home), 1)
@@ -536,6 +554,14 @@ class DoctorTest(Base):
         self.assertEqual(self.doctor(self.home), 1)
         self.assertIn("fm-check-register.sh basecamp-sync", self.text())
         self.assertNotIn("basecamp-mate restore", self.text())
+
+    def test_the_dock_tools_a_release_board_or_session_alert_names_are_checked_too(self):
+        self.healthy()
+        cfg = json.load(open(self.config))
+        with open(self.config, "w") as f:
+            json.dump({**cfg, "releases": {"board": "55", "repos": {"a/b": "engine"}}}, f)
+        self.assertEqual(self.doctor(self.home), 1)
+        self.assertIn("release Message Board tool (55) is gone", self.text())
 
     def test_missing_home(self):
         self.healthy()

@@ -244,20 +244,27 @@ class Setup:
         """Bring the home up from its own config, unchanged (restore_home.Restore), signing the config's own login in first."""
         from restore_home import Restore
         printed = []
+        restore = Restore(home, since=self.ask.text(
+                              "since", "Catch up notifications from when? (a date like 2026-12-21; Enter to skip)", "") or None,
+                          create_columns=self.answered("create_columns"), download=self.answered("download_backup"),
+                          confirm=lambda q, d: self.ask.yes("restore_confirm", q, d) if self.ask.interactive else False,
+                          runner=lambda cmd, **kw: self.run(cmd, **{**kw, "env": bc_env()}), system=self.system,
+                          sync_dir=self.sync_dir, out=printed.append, which=self.which)
         try:
-            Restore(home, since=self.ask.text(
-                        "since", "Catch up notifications from when? (a date like 2026-12-21; Enter to skip)", "") or None,
-                    create_columns=self.answered("create_columns"), download=self.answered("download_backup"),
-                    confirm=lambda q, d: self.ask.yes("restore_confirm", q, d) if self.ask.interactive else False,
-                    runner=lambda cmd, **kw: self.run(cmd, **{**kw, "env": bc_env()}), system=self.system,
-                    sync_dir=self.sync_dir, out=printed.append, which=self.which).main()
+            restore.main()
         except Refuse as e:
             raise Stop(str(e))
         finally:
             for line in printed:
                 self.out(line)
-        self.out("✓ Brought the home up from its settings, which were not changed.\n"
-                 "Run `basecamp-mate doctor` to check it.")
+        if restore.failed:
+            self.out("✗ The home was brought up, but these backup files were not restored: "
+                     + "; ".join(restore.failed) + ".\n  Run `basecamp-mate restore --home " + home
+                     + " --download-backup` again once that is fixed.")
+            return 1
+        self.out("✓ Brought the home up from its settings"
+                 + (", changing only the ids of the columns it recreated.\n" if restore.column_ids_replaced
+                    else ", which were not changed.\n") + "Run `basecamp-mate doctor` to check it.")
         return 0
 
     def answered(self, key):

@@ -197,8 +197,9 @@ whose own Basecamp timestamp (when it last became unread) is after the time is h
 relayed like any other and marked read once relayed; the older unread ones this home reads (the
 project's, Basecamp's own, Pings with Pings on, anything with account-wide mentions or to-do requests)
 are marked read without being relayed. Times are compared as instants whatever zone each is written
-in. One whose reader fails is retried on the next run, not seeded. Boosts are still seeded, and the
-key is dropped after the run. With `mark_read: false` nothing is marked.
+in. A chat or Ping reader with no saved position of its own (a rebuilt home has none) starts at the catch-up
+time instead of at its newest line or now, so the lines created after it are recorded, not skipped. One whose reader fails is retried on
+the next run, not seeded. Boosts are still seeded, and the key is dropped after the run. With `mark_read: false` nothing is marked.
 
 **The repair sweep.** Notifications cannot see edits, card or to-do moves, or a thread the
 login stopped following, so the readers they take over still run on the timer: the chat

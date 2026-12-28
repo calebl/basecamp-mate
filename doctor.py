@@ -196,14 +196,7 @@ class Doctor:
         proj = out.get("data") or {}
         self.ok(f"Basecamp project {proj.get('name')!r}")
         dock = {str(d.get("id")): d for d in proj.get("dock") or []}
-        wants = [(c.get("chat") if isinstance(c, dict) else c, "chat") for c in cfg.get("chats") or []]
-        if cfg.get("message_board"):
-            wants.append((cfg["message_board"], "Message Board"))
-        todos = cfg.get("todos") or {}
-        if todos.get("todoset") and str(todos.get("project") or cfg["project"]) == str(cfg["project"]):
-            wants.append((cfg["todos"]["todoset"], "To-dos"))
-        for q in (cfg.get("checkins") or {}).get("questionnaires", []):
-            wants.append((q, "Automatic Check-ins"))
+        wants = init_home.dock_tools(cfg)
         for tid, what in wants:
             d = dock.get(str(tid))
             if not d or not d.get("enabled"):
