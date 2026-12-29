@@ -36,8 +36,8 @@ It keeps a person as a follower when:
 - they commented on it within the last 24 hours, counted from their comment's own
   `created_at`, so a conversation they joined still reaches them.
 
-A step or to-do assigned to a removed person still notifies them, because assigning subscribes
-and notifies the assignee. An @mention notifies them too.
+A step or to-do assigned to a removed person still notifies them, because Basecamp tells an
+assignee directly, whether or not they follow the card. An @mention notifies them too.
 
 What it costs a person who opts in: they no longer see the agent's comments on cards they
 follow, unless they join the conversation (comment there) or are asked. They can open the

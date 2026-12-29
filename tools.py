@@ -2964,7 +2964,7 @@ class Tools:
         sends them the coming post no notification. Kept as followers: anyone `text` @mentions, anyone in `keep` (the
         people the post assigns), the recording's own assignees, and anyone who commented there within ASK_ONLY_STAY of
         their comment's own created_at, so a conversation a person joined still reaches them. A step or assignment made
-        later still notifies a removed person, because assigning subscribes them.
+        later still notifies a removed person: Basecamp tells an assignee directly, whether or not they follow.
 
         Returns {"removed": [ids], "kept": [ids]} for the opted-in people who follow the recording, or None when nothing
         applies (no ask_only config, no one opted in, a recording that is not a card or to-do) or when anything could not

@@ -163,10 +163,10 @@ class Removal(AskBase):
     def test_a_reply_to_a_comment_on_a_backlog_card_removes_before_it_posts(self):
         self.side("map.json", {"ta-1": {"card": CARD, "comments": [91]}})
         self.assertTrue(self.sync().reply(91, "Looking."))
-        self.assertEqual([e[:2] for e in self.stub.log], [("put", CARD)])
         self.assertEqual(self.stub.puts(), [("put", CARD, [ERICA, MSD, DANA])])
-        posts = [c for c in self.stub.calls if c[:2] == ["api", "post"] and c[2].endswith("/comments.json")]
-        self.assertEqual(len(posts), 1)
+        kinds = [c[1] for c in self.stub.calls if c[:2] == ["api", "put"] or (
+            c[:2] == ["api", "post"] and c[2].endswith("/comments.json"))]
+        self.assertEqual(kinds, ["put", "post"])
 
     def test_a_reply_on_the_todo_that_mirrors_an_infinitary_card_removes_no_one(self):
         self.track(TODO, "keys")
