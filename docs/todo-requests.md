@@ -117,9 +117,9 @@ sends `PUT /buckets/<project>/recordings/<id>/subscription.json` with `unsubscri
 person per occurrence (`unfollowed` in `todos.json`), when the request is recorded and again on a
 later sweep if that failed. Only a to-do with a repeat rule is touched, and the agent's own id is
 refused in the config. A person unfollowed this way is still listened to and still gets what
-Basecamp sends for work assigned to them or an @mention of them; whether Basecamp still sends a
-completion notice to a creator who no longer follows is checked in
-the scratch-project test noted in the pull request that added the setting.
+Basecamp sends for work assigned to them or an @mention of them. The setting cuts the comment
+notices; whether Basecamp still sends a "Completed" notice to a creator who no longer follows has
+not been observed, so do not count on that notice stopping.
 
 **Anywhere in the account.** With `"assigned_todos": {"scope": "account"}` (`init
 --assigned-todos-anywhere`), a to-do assigned to the agent's login in *any* project of the
