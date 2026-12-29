@@ -2637,8 +2637,11 @@ class Tools:
         payload = {"content": render_reply(text or "", mention)}
         if chat is not None:
             payload["content_type"] = "text/html"
-        answer = self.reply_send(rid, f"in {where}", boost, bucket,
-                        lambda: self.bc("api", "post", target, "-d", json.dumps(payload), project=bucket))
+        def post():
+            if chat is None:
+                self.ask_only(rec["card"], text)
+            return self.bc("api", "post", target, "-d", json.dumps(payload), project=bucket)
+        answer = self.reply_send(rid, f"in {where}", boost, bucket, post)
         rec.setdefault("replied", []).append(rid)
         keep_answer(rec, rid, answer)
         self.save_json(*store)
@@ -2678,8 +2681,11 @@ class Tools:
         if self.dry:
             self.log(f"dry reply {rid}: {self.reply_plan(rid, f'comment on todo {key}', boost)}, then remove {EYES}")
             return False
-        answer = self.reply_send(rid, f"on todo {key}", boost, rec.get("bucket"), lambda: self.bc(
-            "comments", "create", str(self.step_card(rec)), "-", input=text, project=rec.get("bucket")))
+        def post():
+            if rec.get("type") != INFINITARY_CARD:  # the to-do mirroring an Infinitary card is the captain's own
+                self.ask_only(self.step_card(rec), text)
+            return self.bc("comments", "create", str(self.step_card(rec)), "-", input=text, project=rec.get("bucket"))
+        answer = self.reply_send(rid, f"on todo {key}", boost, rec.get("bucket"), post)
         with self.locked("todos.json"):
             state = self.load("todos.json", {})
             state[key].setdefault("replied", []).append(rid)

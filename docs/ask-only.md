@@ -1,12 +1,13 @@
 # Ask-only mode
 
-Ask-only mode is for a team that follows many cards and to-dos where an agent comments, and is
+Ask-only mode is for a team that follows many cards and to-dos where agents comment, and is
 overwhelmed by the notifications. A person who opts in is sent what asks them something, and
 not the agent's other comments, steps and to-dos.
 
 ## How a person opts in
 
-One Basecamp document, "Fitz and Gilfoyle: asks only", in a project every team member is on.
+One Basecamp document, titled for your agents (for example "<agent names>: asks only"), in a project
+every team member is on.
 Following it opts a person in; unfollowing it opts them out. Nobody edits a config, and the
 sync reads the document's followers on each run, leaving out the agent logins, as the list.
 
@@ -21,11 +22,12 @@ The acting agent is always left out. Without `ask_only`, nothing in this page ha
 ## What it does
 
 Just before the agent posts a comment, a step or a decision on a **card or to-do** through
-basecamp-mate's commands (`reply` on a card or to-do thread, `todo comment`, `decide`), basecamp-mate
+basecamp-mate's commands (`reply` to a comment on a card or to-do, a tracked to-do or a followed thread,
+`todo comment`, `decide`), basecamp-mate
 removes each opted-in person who follows that card or to-do from its followers
 (`PUT /recordings/<id>/subscription.json` with `unsubscriptions`). Basecamp then sends the post
-to the followers left. Chat lines, Pings, Message Board messages and the mirrored Infinitary
-cards are not touched.
+to the followers left. Chat lines, Pings, Message Board messages and the to-dos that mirror
+Infinitary cards are not touched.
 
 It keeps a person as a follower when:
 
@@ -45,10 +47,11 @@ It never holds up the post. When the document or the card's followers cannot be 
 removal fails, nobody is removed, the failure is logged in `sync.log` and the post goes out as
 it would without ask-only mode.
 
-## For a bot that posts with the `basecamp` CLI itself
+## For an agent that posts with the `basecamp` CLI itself
 
-basecamp-mate's commands are not the only way an agent posts. Before a comment or a step it
-makes with the `basecamp` CLI directly, it runs:
+The default agent prompts have the agent post only through basecamp-mate's commands. An agent
+whose own rules post with the `basecamp` CLI directly can still be quieted: before a comment or a
+step it makes that way, it runs
 
 ```sh
 basecamp-mate quiet --home <home> --config <config> --on <card or to-do id or URL> \
@@ -57,16 +60,16 @@ basecamp-mate quiet --home <home> --config <config> --on <card or to-do id or UR
 
 `--body-file` is the text of the post, for its @mentions; `--keep` names each person the post
 assigns (repeat it). `--dry-run` prints what would be removed. The command exits 0 whether or
-not it removed anyone, and exits 1 only when the login is not the agent's or the id is not
-a card or to-do, so a post is never held for it. Run it before the post, never after: Basecamp
-decides who to notify when the post is made.
+not it removed anyone, and exits 1 only when the login is not the agent's or `--on` holds no id,
+so a post is never held for it. Run it before the post, never after: Basecamp decides who to
+notify when the post is made. An id that is not a card or to-do removes no one.
 
 ## The document
 
 Create the document once, in the project every team member is on, without notifying anyone,
 and link it once in that project's chat without @mentions. Say what following it does:
 
-> Follow this document and Fitz and Gilfoyle stop sending you their comments, steps and to-dos on
+> Follow this document and the agents stop sending you their comments, steps and to-dos on
 > cards and to-dos you follow. You still get what asks you something: a step or to-do assigned to
 > you, an @mention, and anything on a card where you commented in the last 24 hours. Unfollow it
 > to go back to everything.

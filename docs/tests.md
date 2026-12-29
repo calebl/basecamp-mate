@@ -290,11 +290,13 @@ missing (nothing changed, one FAILED line, cleared), an answer that is no card l
 the agent's to-do commands refusing a mirror and its comments and boosts never relayed, the
 config's refusals, `init --infinitary-cards` and `doctor`'s line.
 `tests/test_ask_only.py` covers ask-only mode: the opted-in followers removed from a card's or
-to-do's followers before a `todo comment`, `decide` or thread `reply` posts (never an agent, someone the post @mentions,
-the decider, an assignee or a commenter of the last 24 hours judged by the comment's own time, and a Message left
-alone), nothing read or changed without the config key, the post still going out when the document or the
-removal fails, and the `quiet` command (its text and `--keep`, `--dry-run`, no config, a failure exiting 0, a login that is
-not the agent's, a bad id).
+to-do's followers before a `todo comment`, `decide`, or a `reply` on a thread, a tracked to-do or a backlog card posts
+(never an agent, someone the post @mentions, the decider, an assignee or a commenter of the last 24 hours judged by the
+comment's own time; a Message and the to-do mirroring an Infinitary card left alone), a bounded check of every
+combination of those traits for one follower, nothing read or changed without the config key, the post still going out
+when the document, the followers read or the removal itself fails, and the `quiet` command (its text from a file or
+standard input, `--keep`, `--dry-run`, no config, a failure exiting 0, a login that is not the agent's, an
+argument with no id).
 `tests/test_mcp_server.py` covers `mcp_server.py`: the MCP handshake and protocol versions,
 notifications, batches and errors, the tool list (every action a note names, reads marked
 read-only), each action's `sync.py` command and private body file, a failed or slow

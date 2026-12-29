@@ -20,7 +20,8 @@ DOC = 9152100001  # the ask-only document
 ERICA, MSD, DANA, PRIYA = 71000001, 71000002, 71000003, 71000004  # opted in (follow the document)
 GILFOYLE = 71000009  # another agent login, which follows the document too
 JAY = 71000005  # follows the cards but never opted in
-NAMES = {ERICA: "Erica Ng", MSD: "Matt Dale", DANA: "Dana Lee", PRIYA: "Priya Rao", JAY: "Jay Ortiz",
+XAVIER = 71000050
+NAMES = {XAVIER: "Xavier Quinn", ERICA: "Erica Ng", MSD: "Matt Dale", DANA: "Dana Lee", PRIYA: "Priya Rao", JAY: "Jay Ortiz",
          GILFOYLE: "Gilfoyle", ACTING: "Fitz", CAPTAIN: "Caleb LeNoir"}
 CARD, TODO = 70, 71
 
@@ -39,7 +40,7 @@ class AskStub(AssignStub):
     def __init__(self):
         super().__init__()
         self.followers = {DOC: [ERICA, MSD, DANA, PRIYA, GILFOYLE, ACTING]}  # recording id -> follower ids
-        self.fail = {}  # a path -> the error the CLI answers with
+        self.broken = {}  # a path, or a (verb, path), -> the error the CLI answers with
         self.log = []  # ("put", recording, ids), ("comment", recording), ("subtask", recording) in order
 
     def said(self, data, ok=True):
@@ -52,9 +53,9 @@ class AskStub(AssignStub):
             core = args[2:] if args[:1] == ["-P"] else args
             if core[:2] in (["api", "get"], ["api", "put"]):
                 path = core[2]
-                if path in self.fail:
+                if (core[1], path) in self.broken or path in self.broken:
                     self.calls.append(core)
-                    return self.said(self.fail[path], ok=False)
+                    return self.said(self.broken.get((core[1], path)) or self.broken[path], ok=False)
                 m = path.split("/")
                 if len(m) == 4 and m[1] == "recordings" and m[3] == "subscription.json" and core[1] == "get":
                     self.calls.append(core)
@@ -151,11 +152,72 @@ class Removal(AskBase):
         self.assertTrue(self.sync().reply(90, "Done."))
         self.assertEqual(self.stub.log, [("put", CARD, [ERICA, MSD, DANA]), ("comment", CARD)])
 
+    def test_a_reply_to_a_comment_on_a_tracked_todo_removes_before_it_posts(self):
+        self.track(TODO, "keys")
+        state = self.todos()
+        state["keys"]["comments"] = [90]
+        self.side("todos.json", state)
+        self.assertTrue(self.sync().reply(90, "Rotated."))
+        self.assertEqual(self.stub.log, [("put", TODO, [ERICA]), ("comment", TODO)])
+
+    def test_a_reply_to_a_comment_on_a_backlog_card_removes_before_it_posts(self):
+        self.side("map.json", {"ta-1": {"card": CARD, "comments": [91]}})
+        self.assertTrue(self.sync().reply(91, "Looking."))
+        self.assertEqual([e[:2] for e in self.stub.log], [("put", CARD)])
+        self.assertEqual(self.stub.puts(), [("put", CARD, [ERICA, MSD, DANA])])
+        posts = [c for c in self.stub.calls if c[:2] == ["api", "post"] and c[2].endswith("/comments.json")]
+        self.assertEqual(len(posts), 1)
+
+    def test_a_reply_on_the_todo_that_mirrors_an_infinitary_card_removes_no_one(self):
+        self.track(TODO, "keys")
+        state = self.todos()
+        state["keys"].update(comments=[90], type="infinitary-card")
+        self.side("todos.json", state)
+        self.sync().reply(90, "Noted.")
+        self.assertEqual(self.stub.puts(), [])
+
     def test_nobody_is_removed_when_no_one_follows_the_card_who_opted_in(self):
         self.stub.followers[CARD] = [JAY, ACTING]
         self.track()
         self.sync().todo_comment("importer", "Merged.")
         self.assertEqual(self.stub.log, [("comment", CARD)])
+
+
+class Rule(AskBase):
+    """Formal verification, a bounded check: ask-only mode removes a follower from a card exactly when they follow the
+    ask-only document, are no agent login, are not @mentioned or assigned by the post, are not an assignee of the card,
+    and have not commented there within 24 hours. Every combination of those traits for one follower is run through
+    the real `ask_only`; the expected answer is worked out from that sentence, not from the code."""
+
+    def test_a_follower_is_removed_exactly_when_none_of_the_keeping_traits_hold(self):
+        cases = 0
+        for who in ("person", "acting agent", "listed agent"):
+            for opted in (True, False):
+                for mentioned in (True, False):
+                    for kept in (True, False):
+                        for assigned in (True, False):
+                            for comment_age in (None, 2, 30):
+                                pid = {"person": XAVIER, "acting agent": ACTING, "listed agent": GILFOYLE}[who]
+                                with self.subTest(who=who, opted=opted, mentioned=mentioned, keep=kept, assigned=assigned,
+                                                  commented_hours_ago=comment_age):
+                                    self.stub = AskStub()
+                                    self.stub.recordings[CARD] = {"type": "Kanban::Card", "title": "t", "app_url": "u"}
+                                    self.stub.followers[DOC] = ([pid] if opted else []) + [ERICA]
+                                    self.stub.followers[CARD] = [pid, ERICA, JAY]
+                                    self.stub.card_records = {str(CARD): {"id": CARD, "title": "t", "completed": False,
+                                                                          "assignees": [{"id": pid}] if assigned else []}}
+                                    self.stub.comments[str(CARD)] = [] if comment_age is None else [
+                                        dict(comment(5, who=pid), created_at=when(comment_age))]
+                                    first = NAMES[pid].split()[0]
+                                    s = self.sync()
+                                    s.ask_only(CARD, f"@{first} look" if mentioned else "look", [pid] if kept else [])
+                                    removed = {p for e in self.stub.puts() for p in e[2]}
+                                    self.assertEqual(pid in removed,
+                                                     who == "person" and opted and not (mentioned or kept or assigned)
+                                                     and comment_age != 2)
+                                    self.assertNotIn(JAY, removed)  # never opted in
+                                    cases += 1
+        self.assertEqual(cases, 144)
 
 
 class Unchanged(AskBase):
@@ -174,15 +236,17 @@ class Unchanged(AskBase):
         self.assertEqual(self.stub.puts(), [])
 
     def test_the_post_still_goes_out_when_the_document_cannot_be_read(self):
-        self.stub.fail[f"/recordings/{DOC}/subscription.json"] = "boom"
+        self.stub.broken[f"/recordings/{DOC}/subscription.json"] = "boom"
         self.track()
         self.assertTrue(self.sync().todo_comment("importer", "Merged."))
         self.assertEqual(self.stub.log, [("comment", CARD)])
 
     def test_the_post_still_goes_out_when_the_removal_fails(self):
         self.track()
-        self.stub.fail[f"/recordings/{CARD}/subscription.json"] = "boom"
+        self.stub.broken[("put", f"/recordings/{CARD}/subscription.json")] = "boom"
         self.assertTrue(self.sync().todo_comment("importer", "Merged."))
+        put = [c for c in self.stub.calls if c[:2] == ["api", "put"]]
+        self.assertEqual([json.loads(c[4]) for c in put], [{"unsubscriptions": [ERICA, MSD, DANA]}])
         self.assertEqual(self.stub.log, [("comment", CARD)])
 
     def test_the_document_is_read_once_per_run(self):
@@ -218,6 +282,14 @@ class QuietCommand(AskBase):
         self.assertEqual(self.stub.puts(), [("put", CARD, [ERICA])])
         self.assertIn(f"removed [{ERICA}]", out)
 
+    def test_the_text_can_come_from_standard_input(self):
+        sys.stdin, saved = io.StringIO("@Dana.Lee please look"), sys.stdin
+        try:
+            code, _ = self.quiet("--on", str(CARD), "--body-file", "-")
+        finally:
+            sys.stdin = saved
+        self.assertEqual((code, self.stub.puts()), (0, [("put", CARD, [ERICA, MSD])]))
+
     def test_dry_run_changes_no_followers(self):
         code, out = self.quiet("--on", str(CARD), "--dry-run")
         self.assertEqual((code, self.stub.puts()), (0, []))
@@ -230,7 +302,7 @@ class QuietCommand(AskBase):
         self.assertIn('no "ask_only" in the config', out)
 
     def test_a_failure_exits_zero_so_the_post_is_not_held(self):
-        self.stub.fail[f"/recordings/{CARD}/subscription.json"] = "boom"
+        self.stub.broken[f"/recordings/{CARD}/subscription.json"] = "boom"
         code, out = self.quiet("--on", str(CARD))
         self.assertEqual((code, self.stub.puts()), (0, []))
         self.assertIn("followers were not changed", out)
@@ -240,7 +312,7 @@ class QuietCommand(AskBase):
         code, _ = self.quiet("--on", str(CARD))
         self.assertEqual((code, self.stub.puts()), (1, []))
 
-    def test_an_id_that_is_not_one_is_refused(self):
+    def test_an_argument_without_an_id_is_refused(self):
         code, out = self.quiet("--on", "the importer card")
         self.assertEqual(code, 1)
         self.assertIn("is not a to-do or card id or URL", out)
