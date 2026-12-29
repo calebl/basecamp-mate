@@ -405,6 +405,15 @@ class InitTest(unittest.TestCase):
         self.assertEqual(cfg, EXPECTED | {"assigned_todos": {}, "schedule": {"dated": "ask", "recurring": "due"}})
         self.assertNotIn("assigned_todos", self.init().discover()[0])
 
+    def test_a_rerun_keeps_a_hand_set_unfollow_repeating(self):
+        self.init(assigned_todos=True).main()
+        path = os.path.join(self.dir, "config.json")
+        cfg = json.load(open(path))
+        cfg["assigned_todos"]["unfollow_repeating"] = [50046054]
+        json.dump(cfg, open(path, "w"))
+        self.init(assigned_todos=True).main()
+        self.assertEqual(json.load(open(path))["assigned_todos"], {"unfollow_repeating": [50046054]})
+
     def test_assigned_steps_flag_turns_the_behavior_on(self):
         cfg, _ = self.init(assigned_steps=True).discover()
         self.assertEqual(cfg, EXPECTED | {"assigned_steps": {}, "schedule": {"dated": "ask", "recurring": "due"}})

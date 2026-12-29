@@ -550,6 +550,10 @@ class Init:
             cfg["pings"] = {}
         if self.assigned_todos:
             cfg["assigned_todos"] = {"scope": "account"} if self.assigned_anywhere else {}
+            old = (self.existing() or {}).get("assigned_todos")
+            kept = old.get("unfollow_repeating") if isinstance(old, dict) else None  # an existing home keeps its own
+            if kept:
+                cfg["assigned_todos"]["unfollow_repeating"] = kept
         if self.assigned_cards:
             cfg["assigned_cards"] = {}
         if self.assigned_steps:

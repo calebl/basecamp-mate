@@ -199,7 +199,7 @@ class Tools:
         self.todos = cfg.get("todos")
         self.assigned_todos = cfg.get("assigned_todos") not in (None, False)
         # "assigned_todos": {"unfollow_repeating": [person ids]}: those people are taken off each repeating to-do request's
-        # followers when it is delivered, so its comments and completion stop notifying them.
+        # followers when it is delivered, so the agent's comments on it stop notifying them.
         self.unfollow_repeating = unfollow_repeating_ids(cfg.get("assigned_todos"), cfg.get("agent"))
         self.unfollow_tried = set()  # request keys already tried this run: a failure waits for the next sweep
         # "account": to-dos assigned to the acting user in any project of the account are requests; else this project's.

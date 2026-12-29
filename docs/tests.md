@@ -143,7 +143,8 @@ the sweep, who assigned it, comments, boosts, edits and closing, a to-do not fou
 request closed once as `not_found`, an assignment's notification marked read, never retried,
 while any other failed read is retried), reassignment, the agent
 completing it, the `Assignment` and `Completion` notifications, and their notes, scheduled
-and repeating to-dos (`due_on` and `repeats` on the records, a moved due date or changed rule
+and repeating to-dos (the followers `unfollow_repeating` names removed once per occurrence, a failed
+removal retried and never holding the request back; `due_on` and `repeats` on the records, a moved due date or changed rule
 as an update, Basecamp's next occurrence recorded once as a request that `follows` the
 completed one, a reused to-do, `todo show`), plus the account-wide
 scope (a request in another project carrying its project, its comments, boosts, replies,

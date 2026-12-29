@@ -16,7 +16,9 @@
   in the project (with `"mentions": {"scope": "account"}`, any project of the account), any
   thread the acting login follows or is @mentioned in is read for the owner's comments, and
   `reply` answers there. Their only writes are the readers' 👀/👍
-  acknowledgements and marking handled notifications read; never another home's. The
+  acknowledgements, marking handled notifications read and, with
+  `"assigned_todos": {"unfollow_repeating": [...]}`, removing those named people from a delivered repeating
+  request's followers; never another home's. The
   agent's `reply` and `dismiss` take its own read boost off again.
 - No write fails silently. Every basecamp CLI call that is not answered `"ok": true` (an
   HTTP error, a usage error, empty or unreadable output, any other `ok` value, or a

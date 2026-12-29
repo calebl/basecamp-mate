@@ -116,10 +116,10 @@ names people to take off an occurrence's followers once it is delivered as a req
 sends `PUT /buckets/<project>/recordings/<id>/subscription.json` with `unsubscriptions`, once per
 person per occurrence (`unfollowed` in `todos.json`), when the request is recorded and again on a
 later sweep if that failed. Only a to-do with a repeat rule is touched, and the agent's own id is
-refused in the config. A person unfollowed this way is still listened to and still gets what
-Basecamp sends for work assigned to them or an @mention of them. The setting cuts the comment
-notices; whether Basecamp still sends a "Completed" notice to a creator who no longer follows has
-not been observed, so do not count on that notice stopping.
+refused in the config. A person unfollowed this way is still listened to, and an @mention of them
+still reaches them; a person who is also assigned the to-do misses its comments as well. The setting
+cuts the comment notices. Whether Basecamp still sends a "Completed" notice to a creator who no
+longer follows is not known.
 
 **Anywhere in the account.** With `"assigned_todos": {"scope": "account"}` (`init
 --assigned-todos-anywhere`), a to-do assigned to the agent's login in *any* project of the

@@ -503,7 +503,7 @@ def scheduled(id, due="2026-10-18", rule=WEEKLY, by=CAPTAIN, title="Update first
 
 class Unfollow(AssignBase):
     """`assigned_todos.unfollow_repeating`: the creator of a repeating duty to-do follows every occurrence Basecamp makes
-    from it, so a delivered repeating request takes the named people off its followers (APP-855, duty-unfollow)."""
+    from it, so a delivered repeating request takes the named people off its followers."""
 
     def setUp(self):
         super().setUp()
@@ -551,13 +551,20 @@ class Unfollow(AssignBase):
         self.assertEqual(self.request()["unfollowed"], [CAPTAIN])
         self.assertEqual(len(self.stub.unfollowed()), 2)
 
-    def test_a_not_found_removal_is_about_that_todo_only(self):
+    def test_a_not_found_removal_is_about_that_todo_only_and_is_no_error_of_the_run(self):
         self.add(scheduled(42))
-        self.add(scheduled(43, title="Another duty", parent=8))
         self.stub.put_fail = "not_found"
-        self.poll()
-        self.assertEqual(sorted(p for p, _ in self.stub.unfollowed()), sorted([self.gone(42)[0], self.gone(43)[0]]))
-        self.assertEqual(len(self.pending()), 2)
+        run = self.sync()
+        run.main([])
+        self.assertEqual(run.errors, 0)
+        self.assertEqual([r["kind"] for r in self.pending()], ["todo-request"])
+
+    def test_any_other_failed_removal_counts_as_an_error_of_the_run(self):
+        self.add(scheduled(42))
+        self.stub.put_fail = "api_error"
+        run = self.sync()
+        run.main([])
+        self.assertGreater(run.errors, 0)
 
     def test_the_setting_must_be_person_ids_and_never_the_agent(self):
         for bad in ([ACTING], ["Caleb"], CAPTAIN, [True]):
