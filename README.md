@@ -52,6 +52,9 @@ how the agent is told to behave, which you change by asking it.
   `post-message`, `dismiss` and the rest, and the decision to-dos they track. With inbox notes
   on, an answer firstmate records on a Basecamp note with `fm-inbox.sh reply` is posted
   where the question was asked too, once, as `reply` would post it.
+- Ask-only mode, opt-in: people who follow one Basecamp document are taken off a card's or
+  to-do's followers just before the agent comments there, so they get only what asks them
+  something ([Ask-only mode](docs/ask-only.md)).
 - Relaying chat lines, Pings, to-dos assigned to the agent and check-in questions as they
   come due, each only when its config key is on.
 - Release announcements, the backlog card mirror, timesheet posting and backups, each
@@ -253,6 +256,8 @@ from [`skills/basecamp-sync/SKILL.md`](skills/basecamp-sync/SKILL.md) and the
   the automatic reply to blocked senders.
 - [Notifications](docs/notifications.md): how the agent hears you within half a minute,
   followed threads, boosts, unmonitored input and mentions anywhere in the account.
+- [Ask-only mode](docs/ask-only.md): people opt in by following one Basecamp document and stop
+  getting the agent's comments on cards and to-dos they follow, and the `quiet` command for bots.
 - [Pings](docs/pings.md): direct messages to the agent.
 - [To-do requests](docs/todo-requests.md): to-dos, cards and card steps assigned to the agent,
   scheduled and repeating to-dos.

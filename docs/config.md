@@ -44,6 +44,10 @@ or by hand from
   go elsewhere with `todo create --project`, `--list` or `--card-table --column` (a card);
   its comments, boosts, replies and completion then happen in that project, and its
   notifications are this home's.
+- `ask_only` (optional): `{"document": <document id>, "agents": [<agent person id>, ...]}`:
+  ask-only mode. The people who follow that Basecamp document are taken off a card's or
+  to-do's followers just before the agent posts there; `agents` lists the other agent logins to
+  leave out of the list (the acting agent always is). See [Ask-only mode](ask-only.md).
 - `message_board` (optional): the message board id `basecamp-mate post-message` posts on; the
   owner's boosts on the agent's messages there are relayed.
 - `timezone` (optional): an IANA zone name (like `America/Chicago`) for the times the sync

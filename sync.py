@@ -47,7 +47,7 @@ Deterministic, no model calls. Safety bounds, enforced here:
   - only the explicit commands post, run by the agent, and each refuses to when no
     profile is set or the profile signs in as the owner;
   - a timer run, `backup`, `timesheet post`, `watch` and every command that posts (`reply`,
-    `dismiss`, `todo` but `show`, `decide`, `ask`, `answer`, `post-message`, `schedule set`,
+    `dismiss`, `todo` but `show`, `decide`, `quiet`, `ask`, `answer`, `post-message`, `schedule set`,
     `unmonitored handle`) do nothing unless the login signs in as the agent ("agent" in the
     config, set by init --agent): they read only /my/profile.json, before and again inside
     the state lock (a timer run once more just before it writes its run claim) and write no
@@ -76,6 +76,7 @@ Usage: sync.py --home <home> --config <config.json> [--all] [--dry-run] [--inclu
        sync.py todo complete --home <home> --config <config.json> --todo <key or id> [--dry-run]
        sync.py todo show --home <home> --config <config.json> --todo <key or id>
        sync.py schedule show|set --home <home> --config <config.json> [--list <id>] [--dated ask|due|before] [--recurring ask|due|before] [--dry-run]
+       sync.py quiet --home <home> --config <config.json> --on <to-do or card id or URL> [--body-file <file>|-] [--keep <person id>]... [--dry-run]
        sync.py decide --home <home> --config <config.json> --on <to-do or card id or URL> --question <text> --body-file <file> [--key <key>] [--project <id>] [--decider <person id>] [--dry-run]
        sync.py post-message --home <home> --config <config.json> --subject <text> --body-file <file> [--dry-run]
        sync.py unmonitored list|handle|forget --home <home> --config <config.json> [--key <key>] [--decision <text>] [--dry-run]
@@ -576,6 +577,18 @@ def cli(argv=None, runner=subprocess.run):
         a = ap.parse_args(argv[1:])
         return command(a, "decide", lambda s: s.decide(a.on, a.question, read(a.body_file), a.key, a.project, a.decider),
                        runner, guard=True)
+    if argv[:1] == ["quiet"]:
+        ap = common("sync.py quiet", "Ask-only mode, for a post made with the basecamp CLI: just before it, take the "
+                                     "people who follow the ask-only document off the card's or to-do's followers. "
+                                     "Never fails the post: when it cannot change the followers it says so and exits 0.")
+        ap.add_argument("--on", required=True, help="the card's or to-do's id or Basecamp URL")
+        ap.add_argument("--body-file", help="the post's text, Markdown, for its @mentions (- reads standard input)")
+        ap.add_argument("--keep", action="append", default=[], type=int,
+                        help="a person id to leave as a follower, such as the assignee of a step the post adds (repeatable)")
+        ap.add_argument("--dry-run", action="store_true")
+        a = ap.parse_args(argv[1:])
+        text = sys.stdin.read() if a.body_file == "-" else read(a.body_file) if a.body_file else ""
+        return command(a, "quiet", lambda s: s.quiet(a.on, text, a.keep), runner, guard=True)
     if argv[:1] == ["post-message"]:
         ap = common("sync.py post-message", "Post a message on the configured message_board.")
         ap.add_argument("--subject", required=True)

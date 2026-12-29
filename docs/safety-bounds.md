@@ -1,7 +1,7 @@
 # Safety bounds
 
 - A timer run, `backup`, `timesheet post`, `watch` or any command that posts (`reply`,
-  `dismiss`, `todo` but `show`, `decide`, `ask`, `answer`, `post-message`, `schedule set`,
+  `dismiss`, `todo` but `show`, `decide`, `quiet`, `ask`, `answer`, `post-message`, `schedule set`,
   `unmonitored handle`) whose login signs in as anyone but the agent (`agent` in the
   config), or whose config has no `agent`, does nothing: it reads only `/my/profile.json`,
   writes no state and logs a FAILED line, once per cause and then at most hourly. The
@@ -20,6 +20,12 @@
   `"assigned_todos": {"unfollow_repeating": [...]}`, removing those named people from a delivered repeating
   request's followers; never another home's. The
   agent's `reply` and `dismiss` take its own read boost off again.
+- Ask-only mode (`ask_only` in the config) adds one write: `PUT /recordings/<id>/subscription.json`
+  with `unsubscriptions`, made just before `reply` on a card or to-do thread, `todo comment`, `decide`
+  or `quiet` posts there. It removes only people who follow the ask-only document and never
+  an agent, a person the post @mentions or assigns, an assignee of the card or to-do, or someone
+  who commented there in the last 24 hours. A failure is logged and the post goes out unchanged.
+  See [Ask-only mode](ask-only.md).
 - No write fails silently. Every basecamp CLI call that is not answered `"ok": true` (an
   HTTP error, a usage error, empty or unreadable output, any other `ok` value, or a
   non-zero exit) raises with the call, its endpoint, the CLI's error code and its exit

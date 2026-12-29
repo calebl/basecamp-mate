@@ -44,6 +44,7 @@ from zoneinfo import ZoneInfo
 
 THUMBS, EYES = "\U0001F44D", "\U0001F440"
 BOOST_MAX = 16  # the most characters a Basecamp boost holds
+ASK_ONLY_STAY = 24 * 3600  # seconds a commenter stays a recording's follower in ask-only mode, counted from their comment's own created_at
 AWAIT_DAYS = 7  # how long `reply --awaiting` waits for an answer on a followed thread
 AUTHORITY = ("captain", "operator")  # the roles whose word authorizes the agent: a decision or an approval
 RELAY = "relay.jsonl"  # the relay ledger beside the config: relayed, skipped, answered and dismissed items (never backed up)
@@ -187,6 +188,18 @@ class Tools:
             raise ValueError('config "acknowledge" must be {"read": "<emoji>", "decided": "<emoji>" or false}')
         self.ack_read = ((ack or {}).get("read") or "").strip() or None
         self.ack_decided = ((ack or {}).get("decided") or "").strip() or None
+        # "ask_only": people who opt in by following one Basecamp document are taken off a card's or to-do's followers just
+        # before the agent posts there (ask_only), so Basecamp sends them only what asks them something. "agents" lists
+        # the other agent logins to leave out of the list; the acting agent is always left out.
+        ask = cfg.get("ask_only")
+        if ask is not None and not (isinstance(ask, dict) and set(ask) <= {"document", "agents"}
+                                    and isinstance(ask.get("document"), int) and not isinstance(ask["document"], bool)
+                                    and isinstance(ask.get("agents", []), list)
+                                    and all(isinstance(p, int) and not isinstance(p, bool) for p in ask.get("agents", []))):
+            raise ValueError('config "ask_only" must be {"document": <document id>, "agents": [<agent person id>, ...]}')
+        self.ask_only_document = (ask or {}).get("document")
+        self.ask_only_agents = set((ask or {}).get("agents", []))
+        self._opted_in = None  # the ask-only document's followers less the agents, read once a run; None until read
         self.profile = cfg.get("profile")
         # "agent": the agent's own Basecamp person id, which the login must sign in as (init --agent records it). A run
         # signed in as anyone else, or with no "agent", does nothing (wrong_login).
@@ -2712,6 +2725,7 @@ class Tools:
         posted = {}
 
         def post():
+            self.ask_only(rec["thread"], text)
             out = self.bc("comments", "create", str(rec["thread"]), "-", input=text, project=rec.get("bucket"))
             posted.update(out if isinstance(out, dict) else {})
             return out
@@ -2901,6 +2915,104 @@ class Tools:
         """The `mention` function render_reply takes: it mentions only the people `allowed()` returns (a set of ids,
         such as the chat's project people), called only once the reply has an @name."""
         return lambda handle: self.mention_tag(handle, allowed())
+
+    # --- ask-only mode ---
+
+    def opted_in(self):
+        """The people who follow the ask-only document, leaving out every agent login, read once a run. Empty when the
+        document cannot be read, which removes no one."""
+        if self._opted_in is None:
+            try:
+                got = self.bc("api", "get", f"/recordings/{self.ask_only_document}/subscription.json") or {}
+                agents = self.ask_only_agents | ({self.agent_id} if self.agent_id else set())
+                self._opted_in = {int(p["id"]) for p in got.get("subscribers") or []} - agents
+            except (RuntimeError, subprocess.SubprocessError) as e:
+                self.log(f"ask-only: the document {self.ask_only_document}'s followers could not be read, no one is "
+                         f"removed: {e}")
+                self._opted_in = set()
+        return self._opted_in
+
+    @staticmethod
+    def named_in(text, people):
+        """The ids of the `people` ({"id", "name"} objects) whom `text` @mentions, by the handle forms mention_tag takes
+        ("@First.Last", or "@First" for a one-word name or first name). A handle that fits several people names them all:
+        keeping a follower costs one notification, dropping a mentioned one loses the ask."""
+        found = set()
+        for m in MENTION.finditer(text or ""):
+            handle = m.group(1)
+            keys = {handle}
+            while re.search(r"[^\W_]['’]", handle):  # "@Fitz's": the name before the apostrophe too
+                handle = re.sub(r"['’][^'’]*$", "", handle)
+                keys.add(handle)
+            for p in people:
+                words = (p.get("name") or "").casefold().replace("’", "'").split()
+                for key in keys:
+                    key = key.casefold().replace("’", "'")
+                    if words and (".".join(words) == key or ("." not in key and words[0] == key)):
+                        found.add(int(p["id"]))
+        return found
+
+    def ask_only(self, rid, text="", keep=()):
+        """Ask-only mode, just before the agent posts on card or to-do `rid`: take each person who follows the ask-only
+        document off that recording's followers (`PUT /recordings/<id>/subscription.json` "unsubscriptions"), so Basecamp
+        sends them the coming post no notification. Kept as followers: anyone `text` @mentions, anyone in `keep` (the
+        people the post assigns), the recording's own assignees, and anyone who commented there within ASK_ONLY_STAY of
+        their comment's own created_at, so a conversation a person joined still reaches them. A step or assignment made
+        later still notifies a removed person, because assigning subscribes them.
+
+        Returns {"removed": [ids], "kept": [ids]} for the opted-in people who follow the recording, or None when nothing
+        applies (no ask_only config, no one opted in, a recording that is not a card or to-do) or when anything could not
+        be read, in which case no one is removed: the post goes out either way, a failure here only costs the quiet."""
+        if not self.ask_only_document:
+            return None
+        try:
+            opted = self.opted_in()
+            if not opted:
+                return None
+            got = self.bc("api", "get", f"/recordings/{rid}/subscription.json") or {}
+            following = [p for p in got.get("subscribers") or [] if int(p["id"]) in opted]
+            if not following:
+                return None
+            thing = self.bc("api", "get", f"/recordings/{rid}.json") or {}
+            if thing.get("type") not in ("Todo", "Kanban::Card"):
+                return None
+            bucket = str((thing.get("bucket") or {}).get("id") or self.project)
+            kept = {int(p) for p in keep} | self.named_in(text, following)
+            full = self.todo(rid, bucket, "card" if thing["type"] == "Kanban::Card" else "todo")
+            kept |= {int(a["id"]) for a in full.get("assignees") or []}
+            for c in self.comments(rid, project=bucket):
+                if recent(c.get("created_at"), within=ASK_ONLY_STAY) and (c.get("creator") or {}).get("id"):
+                    kept.add(int(c["creator"]["id"]))
+            ids = {int(p["id"]) for p in following}
+            remove = sorted(ids - kept)
+            result = {"removed": remove, "kept": sorted(ids & kept)}
+            if not remove:
+                self.log(f"ask-only: nobody to remove from {rid}'s followers ({len(ids)} opted in, all kept)")
+            elif self.dry:
+                self.log(f"dry ask-only: remove {remove} from {rid}'s followers; keep {result['kept']}")
+            else:
+                self.bc("api", "put", f"/recordings/{rid}/subscription.json", "-d", json.dumps({"unsubscriptions": remove}),
+                        project=bucket)
+                self.log(f"ask-only: removed {remove} from {rid}'s followers; kept {result['kept']}")
+            return result
+        except (RuntimeError, subprocess.SubprocessError, KeyError, ValueError) as e:
+            self.log(f"ask-only: {rid}'s followers were not changed, the post goes out as it is: {e}")
+            return None
+
+    def quiet(self, on, text="", keep=()):
+        """`ask_only` for a bot that posts on card or to-do `on` (its id or Basecamp URL) with the `basecamp` CLI itself:
+        run just before the post, with the post's text (for its @mentions) and `keep` (the people the post assigns).
+        Returns what `ask_only` does, and logs why when it did nothing."""
+        if not self.ask_only_document:
+            self.log('quiet: no "ask_only" in the config, nothing to do')
+            return None
+        ids = re.findall(r"(?:^|/)(\d+)(?=$|[/?#.@])", str(on).split("#")[0].strip())
+        if not ids:
+            raise ValueError(f"{on!r} is not a to-do or card id or URL")
+        result = self.ask_only(int(ids[-1]), text, keep)
+        if result is None:
+            self.log(f"quiet {ids[-1]}: no one removed")
+        return result
 
     def bucket_people(self, bucket):
         """The ids of everyone on project `bucket` (/projects/<id>/people.json), read once a run per project when a
@@ -3447,6 +3559,7 @@ class Tools:
                 state = self.load("todos.json", {})
                 state[key] = rec
                 self.save_json("todos.json", state)
+        self.ask_only(rid, comment, keep=[decider])
         c = self.bc("comments", "create", str(rid), "-", input=comment, project=bucket) or {}
         sub = self.bc("subtasks", "create", str(rid), question.strip(), "--assignees", str(decider), project=bucket) or {}
         with self.locked("todos.json"):
@@ -3543,6 +3656,7 @@ class Tools:
         if self.dry:
             self.log(f"dry todo comment {key}: comment on todo {rec['todo']}")
             return False
+        self.ask_only(self.step_card(rec), text)
         c = self.bc("comments", "create", str(self.step_card(rec)), "-", input=text, project=rec.get("bucket")) or {}
         self.log(f"todo comment {key}: comment {c.get('id')} on " + (
             f"card {rec['card']} (step {rec['todo']})" if rec.get("type") == "step" else f"todo {rec['todo']}"))
