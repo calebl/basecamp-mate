@@ -564,6 +564,8 @@ class AssignedTodos(Behavior):
         t.read_todo_comments(keys=t.request_keys(self.what), requests=True)
         for key in t.request_keys(self.what):
             t.refresh_todo_request(key)
+            if self.what == "todo":
+                t.unfollow_duty(key)
 
 
 class AssignedCards(AssignedTodos):

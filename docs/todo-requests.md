@@ -109,6 +109,18 @@ is its own next occurrence: a new request under the same key, with `follows` its
 next occurrence. Other repeating Basecamp objects (check-ins, schedule events) are not
 to-do requests.
 
+**Repeating duty to-dos and their followers.** Basecamp copies a repeating to-do's followers to
+every occurrence, and its creator is one of them, so the creator gets a notification for each comment
+the agent makes on a run. `"assigned_todos": {"unfollow_repeating": [<person ids>]}` (default: nobody)
+names people to take off an occurrence's followers once it is delivered as a request: basecamp-mate
+sends `PUT /buckets/<project>/recordings/<id>/subscription.json` with `unsubscriptions`, once per
+person per occurrence (`unfollowed` in `todos.json`), when the request is recorded and again on a
+later sweep if that failed. Only a to-do with a repeat rule is touched, and the agent's own id is
+refused in the config. A person unfollowed this way is still listened to and still gets what
+Basecamp sends for work assigned to them or an @mention of them; whether Basecamp still sends a
+completion notice to a creator who no longer follows is checked in
+the scratch-project test noted in the pull request that added the setting.
+
 **Anywhere in the account.** With `"assigned_todos": {"scope": "account"}` (`init
 --assigned-todos-anywhere`), a to-do assigned to the agent's login in *any* project of the
 account is a request, not just one in the configured project. Every record of a request

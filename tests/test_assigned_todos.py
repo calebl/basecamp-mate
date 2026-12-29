@@ -32,12 +32,19 @@ class AssignStub(NotifStub):
         super().__init__()
         self.on = []  # (call, its -p project)
         self.fail = {}  # to-do id -> the error code its refetch fails with ("not_found": deleted, or out of reach)
+        self.put_fail = None  # the error code `api put` fails with
 
     def __call__(self, cmd, **kw):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
             self.on.append((core, cmd[-2]))
+            if core[:2] == ["api", "put"]:
+                self.calls.append(core)
+                if self.put_fail:
+                    return SimpleNamespace(stdout=json.dumps({"ok": False, "code": self.put_fail, "error": self.put_fail}),
+                                           stderr="", returncode=1)
+                return SimpleNamespace(stdout=json.dumps({"ok": True, "data": None}), stderr="", returncode=0)
             tid = core[2].rsplit("/", 1)[1][:-5] if core[:2] == ["api", "get"] and "/todos/" in core[2] else None
             if tid in self.fail:
                 self.calls.append(core)
@@ -57,6 +64,10 @@ class AssignStub(NotifStub):
 
     def paths(self, verb="get"):
         return [c[2] for c in self.calls if c[:2] == ["api", verb]]
+
+    def unfollowed(self):
+        """Each follower removal: (the to-do's subscription path, the people removed)."""
+        return [(c[2], json.loads(c[4])) for c in self.calls if c[:2] == ["api", "put"]]
 
     def fetched(self, tid, bucket=PROJECT):
         return self.paths().count(f"/buckets/{bucket}/todos/{tid}.json")
@@ -488,6 +499,72 @@ def scheduled(id, due="2026-10-18", rule=WEEKLY, by=CAPTAIN, title="Update first
     if rule is not None:
         t["repetition_schedule"] = dict(rule)
     return t
+
+
+class Unfollow(AssignBase):
+    """`assigned_todos.unfollow_repeating`: the creator of a repeating duty to-do follows every occurrence Basecamp makes
+    from it, so a delivered repeating request takes the named people off its followers (APP-855, duty-unfollow)."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg(assigned_todos={"unfollow_repeating": [CAPTAIN]})
+
+    def gone(self, tid):
+        return f"/buckets/{PROJECT}/recordings/{tid}/subscription.json", {"unsubscriptions": [CAPTAIN]}
+
+    def test_a_delivered_repeating_todo_loses_the_named_follower_once(self):
+        self.add(scheduled(42))
+        self.poll()
+        self.poll()
+        self.assertEqual(self.stub.unfollowed(), [self.gone(42)])
+        self.assertEqual([r["kind"] for r in self.pending()], ["todo-request"])
+
+    def test_each_next_occurrence_is_unfollowed_when_it_arrives(self):
+        self.add(scheduled(42))
+        self.poll()
+        self.assertTrue(self.sync().todo_complete("request-42"))
+        self.add(scheduled(43, due="2026-10-25", by=ACTING))
+        self.poll()
+        self.assertEqual([p for p, _ in self.stub.unfollowed()],
+                         [self.gone(42)[0], self.gone(43)[0]])
+
+    def test_a_todo_that_does_not_repeat_keeps_its_followers(self):
+        self.add(scheduled(43, rule=None))
+        self.add(todo(44))
+        self.poll()
+        self.assertEqual(self.stub.unfollowed(), [])
+
+    def test_without_the_setting_nobody_is_removed(self):
+        self.cfg(assigned_todos={})
+        self.add(scheduled(42))
+        self.poll()
+        self.assertEqual(self.stub.unfollowed(), [])
+
+    def test_a_failed_removal_is_tried_again_and_never_holds_back_the_request(self):
+        self.add(scheduled(42))
+        self.stub.put_fail = "api_error"
+        self.poll()
+        self.assertEqual([r["kind"] for r in self.pending()], ["todo-request"])
+        self.assertNotIn("unfollowed", self.request())
+        self.stub.put_fail = None
+        self.poll()
+        self.assertEqual(self.request()["unfollowed"], [CAPTAIN])
+        self.assertEqual(len(self.stub.unfollowed()), 2)
+
+    def test_a_not_found_removal_is_about_that_todo_only(self):
+        self.add(scheduled(42))
+        self.add(scheduled(43, title="Another duty", parent=8))
+        self.stub.put_fail = "not_found"
+        self.poll()
+        self.assertEqual(sorted(p for p, _ in self.stub.unfollowed()), sorted([self.gone(42)[0], self.gone(43)[0]]))
+        self.assertEqual(len(self.pending()), 2)
+
+    def test_the_setting_must_be_person_ids_and_never_the_agent(self):
+        for bad in ([ACTING], ["Caleb"], CAPTAIN, [True]):
+            with self.subTest(bad=bad):
+                self.cfg(assigned_todos={"unfollow_repeating": bad})
+                with self.assertRaises(ValueError):
+                    self.sync()
 
 
 class Scheduled(AssignBase):

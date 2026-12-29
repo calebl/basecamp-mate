@@ -198,6 +198,10 @@ class Tools:
         self.checkins = cfg.get("checkins")
         self.todos = cfg.get("todos")
         self.assigned_todos = cfg.get("assigned_todos") not in (None, False)
+        # "assigned_todos": {"unfollow_repeating": [person ids]}: those people are taken off each repeating to-do request's
+        # followers when it is delivered, so its comments and completion stop notifying them.
+        self.unfollow_repeating = unfollow_repeating_ids(cfg.get("assigned_todos"), cfg.get("agent"))
+        self.unfollow_tried = set()  # request keys already tried this run: a failure waits for the next sweep
         # "account": to-dos assigned to the acting user in any project of the account are requests; else this project's.
         self.assigned_scope = (cfg.get("assigned_todos") or {}).get("scope", "project") \
             if isinstance(cfg.get("assigned_todos"), dict) else "project"
@@ -1985,7 +1989,7 @@ class Tools:
         with self.locked("todos.json"):
             state = self.load("todos.json", {})
             rec = state.get(key) or {"todo": tid, "cursor": cursor, "created": todo.get("created_at")}
-            for k in ("completed", "closed", "next"):
+            for k in ("completed", "closed", "next", "unfollowed"):
                 rec.pop(k, None)
             n = rec.get("requests", 0) + 1
             rec.update(title=todo.get("content"), url=todo.get("app_url"), digest=todo_digest(todo), requests=n,
@@ -2012,6 +2016,47 @@ class Tools:
             self.acknowledge(f"todo {key}", rec, rec["bucket"])
             state[key] = rec
             self.save_json("todos.json", state)
+        if what == "todo":
+            self.unfollow_duty(key)
+        return True
+
+    def unfollow_duty(self, key):
+        """Take the people named in `unfollow_repeating` off the followers of open repeating to-do request `key`, once
+        each (`unfollowed` in todos.json keeps who is done): PUT /recordings/<id>/subscription.json with
+        `unsubscriptions`. Basecamp copies a repeating to-do's followers, its creator's among them, to every
+        occurrence, so each new occurrence needs it again. A failure is logged and tried again next sweep; a to-do
+        Basecamp no longer finds is left to its closing, which `refresh_todo_request` records. Each key is tried at most once
+        a run."""
+        rec = self.load("todos.json", {}).get(key)
+        if (not self.unfollow_repeating or rec is None or not rec.get("request") or not rec.get("repeats")
+                or rec.get("type") or rec.get("completed") or rec.get("closed")):
+            return False
+        todo_id, bucket = rec["todo"], rec.get("bucket") or self.project
+        left = [p for p in self.unfollow_repeating if p not in rec.get("unfollowed", [])]
+        if not left:
+            return False
+        if key in self.unfollow_tried:
+            return False
+        self.unfollow_tried.add(key)
+        if self.dry:
+            self.log(f"dry todo request {key}: unfollow {left}")
+            return False
+        errors = self.errors
+        try:
+            self.bc("api", "put", f"/buckets/{bucket}/recordings/{todo_id}/subscription.json",
+                    "-d", json.dumps({"unsubscriptions": left}), project=bucket)
+        except RuntimeError as e:
+            if getattr(e, "code", None) == "not_found":
+                self.errors = errors
+                self.log(f"todo request {key}: to-do {todo_id} {NOT_FOUND}; no followers to remove")
+            else:
+                self.log(f"todo request {key}: removing followers {left}: {e}")
+            return False
+        with self.locked("todos.json"):
+            state = self.load("todos.json", {})
+            state[key]["unfollowed"] = sorted({*state[key].get("unfollowed", []), *left})
+            self.save_json("todos.json", state)
+        self.log(f"todo request {key}: removed followers {left}")
         return True
 
     def discover_todo_requests(self, limit=10, what="todo"):
@@ -3917,6 +3962,17 @@ def request_project(rec):
 def todo_digest(todo):
     """A digest of a to-do's name and description, to notice an edit to either."""
     return hashlib.sha256(f"{todo.get('content') or ''}\n{todo.get('description') or ''}".encode()).hexdigest()
+
+
+def unfollow_repeating_ids(opts, agent):
+    """The person ids of `assigned_todos`' `unfollow_repeating` (none when absent); ValueError for anything but a list of
+    person ids, or one naming the agent, whose own follow state decides what Basecamp sends it."""
+    ids = opts.get("unfollow_repeating", []) if isinstance(opts, dict) else []
+    if not (isinstance(ids, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in ids)):
+        raise ValueError('config "assigned_todos" "unfollow_repeating" must be a list of Basecamp person ids')
+    if agent in ids:
+        raise ValueError('config "assigned_todos" "unfollow_repeating" must not name the agent')
+    return sorted(set(ids))
 
 
 def todo_schedule(todo):
