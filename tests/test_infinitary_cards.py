@@ -1201,30 +1201,35 @@ class ThreadBack(Picked):
         self.assertEqual(len(self.threads_read()), 1)
         self.assertEqual(self.stub.sent, [])  # the agent's own comment is never sent back to the card
 
-    def test_a_reply_its_author_ends_the_card_with_comes_back_before_the_todo_completes(self):
+    def test_every_new_reply_but_the_captains_reaches_the_todo_before_an_ended_card_completes_it(self):
         # A bug the ended-card fix brought: an author that replies and ends the card in one turn, as a settle reply to
-        # a Basecamp comment does, had that reply never reach Basecamp once the ended card's to-do was completed.
-        self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Settled: rebasing first."})
-        self.stub.end(PICK["id"])
-        self.poll()
-        self.poll()
-        made = self.comments_made()
-        self.assertEqual([c.split(" (")[0] for c in made],
-                         ["Your first mate replied in the card's thread in Infinitary", behaviors.ENDED_NOTE])
-        self.assertTrue(made[0].endswith(":\n\nSettled: rebasing first."), made[0])
-        self.assertEqual(self.stub.made("todos complete"), [["todos", "complete", str(self.tid)]])
-
-    def test_an_ended_cards_reply_that_fails_to_post_keeps_its_todo_open_until_it_is_posted(self):
-        self.grow({"who": "crewmate", "at": "2026-12-13T10:06:00.000Z", "text": "CI is green."})
-        self.stub.end(PICK["id"])
-        self.stub.fail_once.add("comments create")  # the reply's post fails; the closing comment would go through
-        self.poll()
-        self.assertEqual(self.stub.made("todos complete"), [])
-        self.assertNotIn("closed", self.rec())
-        self.poll()
-        self.assertEqual([c.split(" (")[0] for c in self.comments_made()],
-                         ["A crewmate replied in the card's thread in Infinitary", behaviors.ENDED_NOTE])
-        self.assertEqual(self.stub.made("todos complete"), [["todos", "complete", str(self.tid)]])
+        # a Basecamp comment does, had that reply never reach Basecamp once the ended card's to-do was completed. A
+        # bounded check over who wrote the replies left as the card ended, in what order, and a first post to Basecamp
+        # failing once or not. Expected: each reply not the captain's, in order, then the ended note; the to-do
+        # completed once, and not in a run whose post failed.
+        writers = ((), ("firstmate",), ("crewmate",), ("captain",), ("captain", "firstmate"), ("firstmate", "crewmate"),
+                   ("crewmate", "captain", "firstmate"))
+        said = {"firstmate": "Your first mate replied", "crewmate": "A crewmate replied"}
+        for who in writers:
+            for fails in (False, True):
+                with self.subTest(who=who, fails=fails):
+                    self.tearDown()
+                    self.setUp()
+                    self.grow(*({"who": w, "at": f"2026-12-13T10:0{n}:00.000Z", "text": f"reply {n}"}
+                                for n, w in enumerate(who)))
+                    self.stub.end(PICK["id"])
+                    if fails:
+                        self.stub.fail_once.add("comments create")
+                    self.poll()
+                    self.assertEqual(self.stub.made("todos complete"),
+                                     [] if fails else [["todos", "complete", str(self.tid)]])
+                    self.poll()
+                    made = self.comments_made()
+                    self.assertEqual([c.split(" in the card's")[0] for c in made],
+                                     [said[w] for w in who if w != "captain"] + [behaviors.ENDED_NOTE])
+                    self.assertEqual([c.rsplit("\n\n", 1)[1] for c in made[:-1]],
+                                     [f"reply {n}" for n, w in enumerate(who) if w != "captain"])
+                    self.assertEqual(self.stub.made("todos complete"), [["todos", "complete", str(self.tid)]])
 
     def test_a_thread_cut_short_brings_nothing_back(self):
         self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Done."})

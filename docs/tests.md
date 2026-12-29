@@ -250,9 +250,10 @@ never doing it again; a comment with no words; a mirror made before comments wer
 sending none of its old ones; a dry run; and words that start with a dash. Thread replies: a
 new reply brought back once (the captain's own never, the thread read only when `card show`
 counts more), a thread cut short bringing nothing back, a failed post brought back next run,
-a reply written as its author ended the card brought back before the to-do completes (and a
-failed post keeping the to-do open until it is posted), a mirror without a thread count
-learning it without posting, and a dry run. Pressing: the buttons as steps
+a bounded check that every new reply but the captain's, left as its author ended the card,
+reaches the to-do before it completes (over who wrote them, in order, and a first post
+failing once, which keeps the to-do open until it is posted), a mirror without a thread
+count learning it without posting, and a dry run. Pressing: the buttons as steps
 assigned to the captain (never "I'll answer in the message box", "Always allow" only when
 configured, none on a card with questions), the captain's check pressing the stored version's
 button once and a repeated run never pressing again, a participant's or stranger's check
