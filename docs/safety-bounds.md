@@ -288,7 +288,8 @@
   reads Infinitary's open cards with `infinitary-axi card list`, and each new or mirrored card
   with `card show --full`, and a mirrored card's thread with `card thread` when `card show`
   counts new replies. Only the card types the config names are mirrored; a secrets card
-  or one whose buttons are a sign-in never is. Its two changes in Infinitary, both run only
+  or one whose buttons are a sign-in never is, nor one naming a task key of a project
+  `leave_out_projects` names. Its two changes in Infinitary, both run only
   from the timer (no MCP action or agent command reaches them), are:
   `card act <card> <button> --version <version>`, at most once per card version, and only
   for a step on the mirror's to-do that the captain (or, with `"deciders": "operators"`, an

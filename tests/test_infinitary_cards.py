@@ -340,6 +340,89 @@ class Mirror(Base):
         self.assertNotIn("failing", self.state())
 
 
+# Cards that name a task of project APP, each where Infinitary 0.8.22 writes a task key: a task's merge card by its
+# "from", and first mate cards by a key in their title, text or a button's label.
+APP_MERGE = dict(FM, id="card-merge-31-c0de", title="Merge PR #2788?", body="Its checks passed.", version="m1/a",
+                 actions=[{"id": "merge", "label": "Merge", "recommended": True}], **{"from": "APP-803"})
+APP_TITLE = dict(fm(11), title="APP-797: the admin role has its key in production; 3 users hold it")
+APP_BODY = dict(fm(12), title="Two pull requests wait on a reviewer",
+                body="APP-803 and APP-804 are refreshed and wait on a review.\n\nAsk again tomorrow?")
+APP_BUTTON = dict(fm(13), title="Start the next task in line?", body="It is next in line.",
+                  actions=[{"id": "start", "label": "Start APP-805", "recommended": True},
+                           {"id": "not-now", "label": "Not now", "recommended": False}])
+PER2 = dict(fm(14), title="PER2-35 is ready for review: complete Basecamp mirrors when their cards close")
+
+
+class LeaveOutProjects(Base):
+    """The owner's ask: one project's decisions stay out of Basecamp. A card naming a project the config's
+    "leave_out_projects" names is never mirrored (docs/infinitary.md, "Which cards")."""
+
+    def setUp(self):
+        super().setUp()
+        self.stub.cards = {c["id"]: c for c in (FM, APP_MERGE, APP_TITLE, APP_BODY, APP_BUTTON, PER2)}
+        self.cfg(infinitary_cards={"types": ["fm", "merge"], "leave_out_projects": ["APP"]})
+
+    def test_a_card_naming_a_left_out_project_is_never_mirrored_and_logged_once(self):
+        self.poll()
+        self.poll()
+        self.assertEqual(sorted(c[2] for c in self.stub.made("todos create")),
+                         ["Infinitary: " + FM["title"], "Infinitary: " + PER2["title"]])
+        for c in (APP_MERGE, APP_TITLE, APP_BODY, APP_BUTTON):
+            self.assertEqual(self.log().count(f"left out card {c['id']}: it names Infinitary project APP, which the "
+                                              "config's \"infinitary_cards\" \"leave_out_projects\" leaves out"), 1)
+        # The list's "from" and title name APP for the first two, so they are never shown; the others are shown once.
+        self.assertEqual(sorted(self.shows()), sorted([FM["id"], PER2["id"]] * 2 + [APP_BODY["id"], APP_BUTTON["id"]]))
+
+    def test_a_project_taken_out_of_the_setting_has_its_cards_mirrored(self):
+        self.poll()
+        self.cfg(infinitary_cards={"types": ["fm", "merge"], "leave_out_projects": []})
+        self.poll()
+        self.assertEqual(len(self.stub.made("todos create")), 6)
+
+
+class EveryKey(Base):
+    """A bounded check of the rule, on the real sync for every case below: a new card is mirrored exactly when no task
+    key it names (as its "from", or in its title, text or a button's label) is of a project "leave_out_projects" names.
+    Each case starts from a new home with one new card; its expected outcome is typed beside its words."""
+
+    # Words a card may carry, and the project they name: a task key alone, in brackets or before a full stop; or a word
+    # shaped like one that names none.
+    WORDS = (("APP-803", "APP"), ("PER2-35", "PER2"), ("(APP-803)", "APP"), ("APP-803.", "APP"),
+             ("APP-803-plan", None), ("xAPP-803", None), ("APP-", None), ("APPLE-803", None), ("app-803", None))
+    # "from" is a task's key, or "your first mate"; never a key among other words.
+    FROM = (("APP-803", "APP"), ("PER2-35", "PER2"), ("your first mate", None), ("APP-803-plan", None))
+    SETTINGS = (None, ["APP"], ["PER2", "APP"])
+
+    def card(self, where, word):
+        if where == "from":
+            return dict(APP_MERGE, **{"from": word})
+        if where == "title":
+            return dict(fm(5), title=f"Review {word} today")
+        if where == "body":
+            return fm(5, body=f"Its pull request is {word} in the backlog.")
+        return fm(5, actions=[{"id": "start", "label": f"Start {word}", "recommended": True}])
+
+    def test_a_new_card_is_mirrored_unless_a_task_key_it_names_is_of_a_left_out_project(self):
+        cases = [("from", w, p) for w, p in self.FROM] + [(where, w, p) for where in ("title", "body", "button")
+                                                          for w, p in self.WORDS]
+        for where, word, project in cases:
+            for setting in self.SETTINGS:
+                with self.subTest(where=where, word=word, setting=setting):
+                    self.tearDown()
+                    self.setUp()
+                    card = self.card(where, word)
+                    self.stub.cards = {card["id"]: card}
+                    opts = {"types": ["fm", "merge"]}
+                    if setting is not None:
+                        opts["leave_out_projects"] = setting
+                    self.cfg(infinitary_cards=opts)
+                    self.poll()
+                    left = project is not None and project in (setting or [])
+                    self.assertEqual(len(self.stub.made("todos create")), 0 if left else 1)
+                    self.assertEqual(f"left out card {card['id']}: it names Infinitary project {project}," in self.log(),
+                                     left)
+
+
 class Close(Base):
     def setUp(self):
         super().setUp()
@@ -1292,13 +1375,13 @@ class Config(ToolBase):
         self.assertFalse(self.sync().behaviors["infinitary-cards"].on)
         self.cfg(infinitary_cards={})
         b = self.sync().behaviors["infinitary-cards"]
-        self.assertEqual((b.on, b.types, b.axi, b.runs, b.deciders, b.always_allow),
-                         (True, ("fm",), AXI, "each run", "captain", False))
+        self.assertEqual((b.on, b.types, b.axi, b.runs, b.deciders, b.always_allow, b.leave_out),
+                         (True, ("fm",), AXI, "each run", "captain", False, []))
         self.cfg(infinitary_cards={"types": ["fm", "integration"], "list": "9", "project": 555, "deciders": "operators",
-                                   "always_allow": True})
+                                   "always_allow": True, "leave_out_projects": ["APP", "PER2"]})
         b = self.sync().behaviors["infinitary-cards"]
-        self.assertEqual((b.types, b.list, b.project, b.deciders, b.always_allow),
-                         (("fm", "integration"), "9", 555, "operators", True))
+        self.assertEqual((b.types, b.list, b.project, b.deciders, b.always_allow, b.leave_out),
+                         (("fm", "integration"), "9", 555, "operators", True, ["APP", "PER2"]))
 
     def test_refused_without_the_infinitary_target_or_a_place_for_its_todos(self):
         self.refuses('needs "inbox": {"target": "infinitary"}', infinitary_cards={})  # no inbox at all
@@ -1318,6 +1401,9 @@ class Config(ToolBase):
         self.refuses('"types" must be a list', infinitary_cards={"types": "fm"})
         self.refuses('"list" must be a Basecamp id', infinitary_cards={"list": "abc"})
         self.refuses('"project" must be a Basecamp id', infinitary_cards={"project": True})
+        for projects in ("APP", ["app"], ["APPLE"], ["A"], ["APP-25"], [25]):
+            self.refuses('"leave_out_projects" must be a list of Infinitary project keys',
+                         infinitary_cards={"leave_out_projects": projects})
 
 
 class Init(unittest.TestCase):

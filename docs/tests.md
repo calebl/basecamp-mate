@@ -267,10 +267,13 @@ with steps, a failed step retried, and no MCP action reaching `card act` or `car
 (nothing runs `card close`). The mirror:
 a first mate card mirrored once as a to-do assigned to the captain (its text, buttons and
 questions, shown once), the real secrets card and an unnamed type never mirrored and logged
-once, a sign-in card left out, named types, its own list or project, the cap of 20, a failed
-create retried, a card already ended or closed never mirrored, a closed card (still shown,
-marked closed) and a card Infinitary has no record of each having its to-do commented on and
-completed by its stored id, a card its author ended completed with a comment saying so, a
+once, a sign-in card left out, a card naming a project "leave_out_projects" names (as its
+"from", or in its title, text or a button) left out and logged once, shown at most once, and
+mirrored once the project is taken out of the setting, a bounded check of that rule over
+where a key sits, keys and words only shaped like one, and three settings, named types, its
+own list or project, the cap of 20, a failed create retried, a card already ended or closed
+never mirrored, a closed card (still shown, marked closed) and a card Infinitary has no
+record of each having its to-do commented on and completed by its stored id, a card its author ended completed with a comment saying so, a
 card missing from a whole list that `card show` still answers open staying, a listed card that
 closes before it is shown completed and not redrawn, an empty list counted "0 open cards"
 whole (and one with no count not), a list cut short completing nothing, two bounded checks

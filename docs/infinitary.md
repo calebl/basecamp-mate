@@ -187,6 +187,15 @@ hand:
   `integration`. Two kinds are never mirrored, whatever the config says: a **secrets** card
   (`card-secrets-use-…`, which asks for your fingerprint or password), and any card whose
   buttons are a **sign-in**. Every card left out is logged once in `sync.log`, with why.
+- **Leaving out a project's cards.** `"leave_out_projects": ["APP"]` keeps the cards of
+  Infinitary project `APP` out of Basecamp. Infinitary prints no project on a card, so
+  basecamp-mate goes by the task keys it names (`APP-25`, the project key before the dash):
+  a task's card names its task's key as who it is from, and a card naming any `APP-` key in
+  its title, text or a button's label is left out too. A first mate card names only the keys
+  it writes, so one about a left-out project that writes none of its keys is still mirrored.
+  A word only shaped like a key (`APP-25-plan`, `xAPP-25`) names none. A card is judged when
+  it is first mirrored: one already mirrored stays until it closes, and taking a project out
+  of the list mirrors its open cards on the next run.
 - **The to-do.** Its title is the card's, after "Infinitary:". Its description is the card's
   whole text, who it is from, how long its thread is, its questions, and how to answer it.
   It goes where decisions go (`todos`), or to the `"list"` (and `"project"`) you give

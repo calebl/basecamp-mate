@@ -57,19 +57,22 @@ or by hand from
   `"axi"` defaults to the `infinitary-axi` on `PATH` (see [Infinitary](infinitary.md)).
 - `infinitary_cards` (optional, needs `"inbox": {"target": "infinitary"}`): `{}` or
   `{"types": ["fm", ...], "list": <to-do list id>, "project": <project id>, "deciders":
-  "captain", "always_allow": false}`: mirror Infinitary's own decision cards as to-dos
-  assigned to the captain, each button a step, completed when the card closes or its author
-  ends it. A step's check, or a comment that is exactly its button's name, presses that
-  button in Infinitary; any other comment from the captain or an operator goes to the card's
-  thread, and the thread's new replies come back as comments. `types` are the card types
-  mirrored, by the type in
-  the card's id (`fm`, `merge`, `plan`, `integration`; default `["fm"]`); secrets and sign-in
-  cards never are, and `"secrets"` is refused. `deciders` is whose check presses: `"captain"`
-  (the default) or `"operators"` (the captain or an operator), by check or comment. `always_allow` (default
-  `false`) offers a card's "Always allow" button as a step too. The to-dos go where `todos` puts decisions, or
-  in its own `list` and `project`; without either, `todos` is required. `init --infinitary
-  --todos --infinitary-cards` writes `{}`. See [Infinitary's own cards in
-  Basecamp](infinitary.md#infinitarys-own-cards-in-basecamp).
+  "captain", "always_allow": false, "leave_out_projects": ["APP", ...]}`: mirror
+  Infinitary's own decision cards as to-dos assigned to the captain, each button a step,
+  completed when the card closes or its author ends it. A step's check, or a comment that is
+  exactly its button's name, presses that button in Infinitary; any other comment from the
+  captain or an operator goes to the card's thread, and the thread's new replies come back
+  as comments. `types` are the card types mirrored, by the type in the card's id (`fm`,
+  `merge`, `plan`, `integration`; default `["fm"]`); secrets and sign-in cards never are,
+  and `"secrets"` is refused. `deciders` is whose check presses: `"captain"` (the default)
+  or `"operators"` (the captain or an operator), by check or comment. `always_allow`
+  (default `false`) offers a card's "Always allow" button as a step too.
+  `leave_out_projects` (default `[]`) names Infinitary project keys, 2 to 4 capitals or
+  digits as a task key starts (`APP` for `APP-25`), whose cards are never mirrored: a card
+  is left out when it is from such a task or its title, text or a button names one. The
+  to-dos go where `todos` puts decisions, or in its own `list` and `project`; without
+  either, `todos` is required. `init --infinitary --todos --infinitary-cards` writes `{}`.
+  See [Infinitary's own cards in Basecamp](infinitary.md#infinitarys-own-cards-in-basecamp).
 - `session_alert` (optional, needs `inbox`): `{"chat": <chat id>, "after_minutes": 15}`: post
   one line to the owner in that chat once no firstmate session holds that home's lock while
   an inbox note has waited `after_minutes`. With the Infinitary target, once Infinitary has

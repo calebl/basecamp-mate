@@ -795,6 +795,14 @@ CARD_TYPES = ("fm", "merge", "plan", "integration")
 DEFAULT_CARD_TYPES = ("fm",)
 NEVER_MIRRORED = ("secrets",)  # card-secrets-use-*: a secret's use, which asks for a fingerprint or password
 SIGN_IN = re.compile(r"sign[\s_-]?in|log[\s_-]?in", re.I)  # a button that signs someone in: never mirrored
+# A task key as Infinitary mints and writes it (0.8.22, projectStore.ts and taskKeys.ts): <project key>-<number>, the
+# project key 2 to 4 capitals or digits, a word of its own (APP-25-plan or xAPP-25 names no task). `card list` and
+# `card show` print no card's project: a task's card names its task's key as "from"; a first mate card ("from" "your
+# first mate") names a project only by the task keys its title, text and buttons write.
+TASK_KEY = re.compile(r"(?<![A-Za-z0-9_-])([A-Z0-9]{2,4})-[0-9]{1,9}(?![A-Za-z0-9_-])")
+PROJECT_KEY = re.compile(r"[A-Z0-9]{2,4}")
+NAMES_PROJECT = re.compile(r"it names Infinitary project ([A-Z0-9, ]+), which the config's \"infinitary_cards\" "
+                           r"\"leave_out_projects\" leaves out")
 MAX_MIRRORS = 20  # open mirrors at most; more cards wait until one closes
 CARDS_STATE = "infinitary-cards.json"
 CLOSED_NOTE = "This card was closed in Infinitary, so basecamp-mate completed this to-do."
@@ -837,9 +845,20 @@ def card_type(cid):
     return m.group(1) if m else None
 
 
-def left_out(card, types):
+def card_projects(card):
+    """The Infinitary project keys card `card` (as `card list` or `card show` gives it) names: its "from" when that is a
+    task key, and those of the task keys in its title, text and buttons' labels."""
+    words = [card.get("title"), card.get("body")] + [a.get("label") for a in card.get("actions") or []
+                                                     if isinstance(a, dict)]
+    named = {m.group(1) for w in words for m in TASK_KEY.finditer(str(w or ""))}
+    m = TASK_KEY.fullmatch(str(card.get("from") or "").strip())
+    return named | ({m.group(1)} if m else set())
+
+
+def left_out(card, types, projects=()):
     """Why Infinitary card `card` (as `card list` or `card show` gives it) is not mirrored, or None when it is: a secrets
-    card or one whose buttons are a sign-in never is, whatever `types` says; any other only when its type is in `types`."""
+    card or one whose buttons are a sign-in never is, whatever `types` says; any other only when its type is in `types`
+    and it names (card_projects) none of `projects`, the config's "leave_out_projects"."""
     kind = card_type(card.get("id"))
     if kind in NEVER_MIRRORED:
         return "a secrets card, never mirrored"
@@ -848,7 +867,18 @@ def left_out(card, types):
         return "its buttons are a sign-in, never mirrored"
     if kind not in types:
         return f"its type ({kind or 'unknown'}) is not in the config's \"infinitary_cards\" \"types\""
+    named = sorted(card_projects(card) & set(projects))
+    if named:
+        return (f"it names Infinitary project {', '.join(named)}, which the config's \"infinitary_cards\" "
+                "\"leave_out_projects\" leaves out")
     return None
+
+
+def still_left_out(why, projects):
+    """Whether `why`, a reason an earlier run left a card out for, read from its buttons or text, still holds under
+    `projects` (the config's "leave_out_projects"), so the card is not shown again every run."""
+    m = NAMES_PROJECT.fullmatch(why)
+    return "sign-in" in why or bool(m) and set(m.group(1).split(", ")) <= set(projects)
 
 
 def card_title(card):
@@ -997,7 +1027,9 @@ class InfinitaryCards(Behavior):
     `infinitary-axi card list` and, for a new one of a type the config names (default the
     first mate's own, "fm"), its whole text with `card show --full`; both are reads. A
     secrets card or one whose buttons are a sign-in is never mirrored, whatever the config
-    says, and every card left out is logged once. The to-do goes where "todos" puts
+    says, nor one that names a project "leave_out_projects" names (card_projects: by its
+    "from" task key, or a task key its title, text or buttons write), and every card left
+    out is logged once. The to-do goes where "todos" puts
     decisions, or the config's own "list" and "project"; todos.json keeps it under
     "infinitary-card-<card id>" ("type": "infinitary-card", the card's id, type and
     version), so the to-do readers and the agent's to-do commands leave it alone.
@@ -1052,16 +1084,22 @@ class InfinitaryCards(Behavior):
         self.on = opts is not None and opts is not False
         if not self.on:
             return
-        if not isinstance(opts, dict) or set(opts) - {"types", "list", "project", "deciders", "always_allow"}:
+        if not isinstance(opts, dict) or set(opts) - {"types", "list", "project", "deciders", "always_allow",
+                                                      "leave_out_projects"}:
             raise ValueError('config "infinitary_cards" must be {} or {"types": [<card type>, ...], "list": <to-do list '
                              'id>, "project": <project id>, "deciders": "captain" | "operators", "always_allow": '
-                             'true | false}')
+                             'true | false, "leave_out_projects": [<Infinitary project key>, ...]}')
         self.deciders = opts.get("deciders", "captain")
         if self.deciders not in DECIDERS:
             raise ValueError('config "infinitary_cards" "deciders" must be "captain" (the default) or "operators"')
         self.always_allow = opts.get("always_allow", False)
         if not isinstance(self.always_allow, bool):
             raise ValueError('config "infinitary_cards" "always_allow" must be true or false')
+        self.leave_out = opts.get("leave_out_projects", [])
+        if not isinstance(self.leave_out, list) or not all(isinstance(x, str) and PROJECT_KEY.fullmatch(x)
+                                                           for x in self.leave_out):
+            raise ValueError('config "infinitary_cards" "leave_out_projects" must be a list of Infinitary project keys, '
+                             'each 2 to 4 capitals or digits as its task keys start (APP for APP-25)')
         target = inbox_target(cfg, t.home)
         if target is None or target[0] != "infinitary":
             raise ValueError('config "infinitary_cards" mirrors Infinitary\'s own cards; it needs "inbox": {"target": '
@@ -1161,7 +1199,8 @@ class InfinitaryCards(Behavior):
             state["checked"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def mirror_new(self, state, listed):
-        """Mirror each open card not mirrored before (open or closed) that is not left out, up to MAX_MIRRORS open."""
+        """Mirror each open card not mirrored before (open or closed) that is not left out, up to MAX_MIRRORS open. A
+        card already mirrored stays mirrored, whatever a later version of it or the config would leave out."""
         t = self.t
         todos, opened = t.load("todos.json", {}), len(self.mirrors())
         logged, left = state.get("left_out") or {}, {}
@@ -1169,11 +1208,11 @@ class InfinitaryCards(Behavior):
             key = INFINITARY_CARD_KEY + cid
             if key in todos:
                 continue
-            why = left_out(c, self.types)
+            why = left_out(c, self.types, self.leave_out)
             if why is None and ENDED_PLACE.match(str(c.get("place") or "")):
                 why = "ended by its author, so it waits on no one"
-            if why is None and "sign-in" in logged.get(cid, ""):
-                why = logged[cid]  # its buttons, read once: not shown again every run
+            if why is None and still_left_out(logged.get(cid, ""), self.leave_out):
+                why = logged[cid]
             full = None
             if why is None:
                 if opened >= MAX_MIRRORS:
@@ -1185,7 +1224,7 @@ class InfinitaryCards(Behavior):
                     full = t.infinitary_card(self.axi, cid)
                 except CardGone:
                     continue  # closed or ended since the list was read: never mirrored
-                why = left_out(full, self.types)
+                why = left_out(full, self.types, self.leave_out)
             if why:
                 left[cid] = why
                 if logged.get(cid) != why:
