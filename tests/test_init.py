@@ -409,10 +409,10 @@ class InitTest(unittest.TestCase):
         self.init(assigned_todos=True).main()
         path = os.path.join(self.dir, "config.json")
         cfg = json.load(open(path))
-        cfg["assigned_todos"]["unfollow_repeating"] = [50046054]
+        cfg["assigned_todos"]["unfollow_repeating"] = [CAPTAIN]
         json.dump(cfg, open(path, "w"))
         self.init(assigned_todos=True).main()
-        self.assertEqual(json.load(open(path))["assigned_todos"], {"unfollow_repeating": [50046054]})
+        self.assertEqual(json.load(open(path))["assigned_todos"], {"unfollow_repeating": [CAPTAIN]})
 
     def test_assigned_steps_flag_turns_the_behavior_on(self):
         cfg, _ = self.init(assigned_steps=True).discover()
