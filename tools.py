@@ -70,6 +70,14 @@ INFINITARY_CARD = "infinitary-card"
 INFINITARY_CARD_KEY = INFINITARY_CARD + "-"
 CARD_ID = re.compile(r"card-[A-Za-z0-9][A-Za-z0-9._-]*")
 NO_CARD = re.compile(r"^error: No card (\S+)\s*$", re.M)
+# `card show` keeps answering a card once it no longer waits on the captain (0.8.22, captainCommands.ts): a closed card
+# from Infinitary's past cards, with "closed" (how it ended: chose, dismissed, author-withdrawal, ...) and no version,
+# for as long as Infinitary keeps it, which for a card without a task is always; and a card its author ended after the
+# captain saw it, still listed until the captain closes it, with its "place" "ended: ..." ("ended" in `card list`).
+# "No card" comes only for a card Infinitary has no record of.
+ENDED_PLACE = re.compile(r"ended\b")
+# `card list`'s "count" when no card is open: an empty list that is whole.
+NO_OPEN_CARDS = re.compile(r"\s*0 open cards(;.*)?", re.S)
 # A card button's id (not-now, allow-once:d38d...) and a card version (<uuid>/<uuid>), as `card show` prints them.
 ACTION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9:._-]*")
 VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9/:._-]*")
@@ -100,7 +108,12 @@ class InfinitaryDown(RuntimeError):
 
 
 class CardGone(RuntimeError):
-    """`infinitary-axi card show` answered that the card is not there: it was closed (or never existed)."""
+    """`infinitary-axi card show` answered that the card no longer waits on the captain: closed (`how` it ended, as
+    Infinitary says), ended by its author after the captain saw it (`ended`), or not there at all ("No card")."""
+
+    def __init__(self, msg, how=None, ended=False):
+        super().__init__(msg)
+        self.how, self.ended = how, ended
 
 
 class Tools:
@@ -698,7 +711,7 @@ class Tools:
         if r.returncode != 0:
             gone = NO_CARD.search(said)
             if args[1] == "show" and gone and gone.group(1) == args[2]:
-                raise CardGone(f"Infinitary has no card {args[2]}")
+                raise CardGone(f"Infinitary has no card {args[2]}", how="no card")
             raise InfinitaryDown(f"{what} exited {r.returncode}: {said[:300]}")
         try:
             out = json.loads(r.stdout)
@@ -709,27 +722,34 @@ class Tools:
         return out
 
     def infinitary_cards(self, axi):
-        """Infinitary's open cards, from `infinitary-axi card list` (a read): (cards, complete). Each card is
-        {"id", "kind", "title", "from"}; `complete` is True only when the list's "count" ("3 of 3") says it holds every
-        open card, so a card missing from a list cut short is never taken as closed."""
+        """Infinitary's open cards, and ended ones the captain's stack still shows, from `infinitary-axi card list` (a
+        read): (cards, complete). Each card is {"id", "title", "from", "place"}; `complete` is True only when the list's
+        "count" says it holds every card ("3 of 3", or "0 open cards; ..." for an empty list), so a card missing from a
+        list cut short is never taken as closed."""
         out = self.infinitary_read(axi, "card", "list")
         cards = out.get("cards")
         if not isinstance(cards, list) or not all(isinstance(c, dict) and CARD_ID.fullmatch(str(c.get("id") or ""))
                                                   for c in cards):
             raise InfinitaryDown(f"infinitary-axi card list answered no list of cards: {json.dumps(out)[:300]}")
-        m = re.fullmatch(r"\s*(\d+)\s+of\s+(\d+)\s*", str(out.get("count") or ""))
-        complete = bool(m) and m.group(1) == m.group(2) and int(m.group(1)) == len(cards)
+        count = str(out.get("count") or "")
+        m = re.fullmatch(r"\s*(\d+)\s+of\s+(\d+)\s*", count)
+        complete = (bool(m) and m.group(1) == m.group(2) and int(m.group(1)) == len(cards)
+                    or not cards and NO_OPEN_CARDS.fullmatch(count) is not None)
         return cards, complete
 
     def infinitary_card(self, axi, card):
         """One of Infinitary's cards in full, from `infinitary-axi card show <id> --full` (a read): its title, from, body,
-        actions (each {"id", "label", "recommended"}), questions, thread and version. Raises CardGone when it is not
-        there."""
+        actions (each {"id", "label", "recommended"}), questions, thread, place and version. Raises CardGone when it no
+        longer waits on the captain: shown "closed", its place "ended", or not there."""
         if not CARD_ID.fullmatch(str(card)):
             raise ValueError(f"{card!r} is not an Infinitary card id")
         out = self.infinitary_read(axi, "card", "show", card, "--full")
         if out.get("id") != card:
             raise InfinitaryDown(f"infinitary-axi card show {card} answered another card: {str(out.get('id'))[:100]}")
+        if out.get("closed"):
+            raise CardGone(f"Infinitary card {card} is closed ({out['closed']})", how=str(out["closed"]))
+        if ENDED_PLACE.match(str(out.get("place") or "")):
+            raise CardGone(f"Infinitary card {card} was ended by its author", how="ended by its author", ended=True)
         return out
 
     def infinitary_thread(self, axi, card):
@@ -3081,11 +3101,11 @@ class Tools:
             self.errors = errors  # about this to-do only: the run's readers worked
             return None
 
-    def complete_mirror(self, key, rec, note):
-        """Complete the to-do Infinitary card mirror `key` made, by its stored id, once its card closed in Infinitary:
-        first a comment (`note`), once, then the completion, read back. A to-do Basecamp no longer has, or shows
-        completed, trashed or archived already, is only marked closed. Returns why the mirror closed, or None when it
-        stays open (a dry run, or a failure, logged and tried again next run)."""
+    def complete_mirror(self, key, rec, note, how=None):
+        """Complete the to-do Infinitary card mirror `key` made, by its stored id, once its card closed in Infinitary
+        (`how`, as CardGone says, for the log): first a comment (`note`), once, then the completion, read back. A to-do
+        Basecamp no longer has, or shows completed, trashed or archived already, is only marked closed. Returns why the
+        mirror closed, or None when it stays open (a dry run, or a failure, logged and tried again next run)."""
         name = f"infinitary cards: {key}"
         bucket = rec.get("bucket")
         try:
@@ -3114,7 +3134,8 @@ class Tools:
             self.log(f"{name}: could not complete todo {rec['todo']} for its closed card, trying again next run: {e}")
             return None
         self.close_mirror(key, "card closed", completed=True)
-        self.log(f"{name}: card {rec['card']} closed in Infinitary; completed todo {rec['todo']}")
+        self.log(f"{name}: card {rec['card']} closed in Infinitary{f' ({how})' if how else ''}; completed todo "
+                 f"{rec['todo']}")
         return "card closed"
 
     def mirror_set(self, key, **fields):

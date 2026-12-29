@@ -238,10 +238,20 @@ hand:
   `infinitary-axi card list`, `card show --full` and `card thread`, presses with `card act`
   and replies with `card reply`. It never closes a card.
 - **When the card closes** in Infinitary, the next run comments on the to-do and completes
-  it, by the to-do id it stored. A card counts as closed only when it is missing from a whole
-  card list (its count is "N of N") and `card show` answers that Infinitary has no such
-  card. A list that holds only some of the open cards completes nothing. When basecamp-mate
-  pressed it, the comment names the button and who checked it.
+  it, by the to-do id it stored. Infinitary keeps showing a closed card, so `card show` is
+  what says it closed: it answers the card marked `closed` (with how it ended), or, for a
+  card Infinitary keeps no record of, "No card". A card that is still listed is shown every
+  run; one missing from the card list is shown once more, but only when the list is whole
+  (its count is "N of N", or "0 open cards" when none is open). A list that holds only some
+  of the open cards completes nothing, and a card that `card show` still answers open is
+  never completed. When basecamp-mate pressed it, the comment names the button and who
+  checked it.
+- **When its author ends the card** after you saw it, Infinitary keeps it on your stack,
+  marked ended, until you close it there (`card list` and `card show` give its place as
+  `ended`). Nothing can be answered on it any more, so the next run completes its to-do too,
+  with a comment saying its author ended it. Basecamp then shows the to-do done while your
+  stack in Infinitary still shows the card, until you close it there. A new card that is
+  already ended or closed is never mirrored.
 - **When you close the to-do** (complete, trash or archive it) or Basecamp no longer finds it,
   only that card's mirror stops, within 5 minutes. Nothing is pressed, the card stays open in
   Infinitary, and it isn't mirrored again. Other mirrors carry on.

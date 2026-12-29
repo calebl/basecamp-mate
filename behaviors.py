@@ -17,9 +17,9 @@ import hashlib, html, json, math, os, re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from tools import (ACTION_ID, AUTHORITY, INFINITARY_CARD, INFINITARY_CARD_KEY, NOT_FOUND, THREADS, VERSION, CardGone,
-                   InfinitaryDown, history, item_recording, later_than, now_iso, parse_reading, parse_time, plain_lines,
-                   recording_type, thread_count)
+from tools import (ACTION_ID, AUTHORITY, ENDED_PLACE, INFINITARY_CARD, INFINITARY_CARD_KEY, NOT_FOUND, THREADS, VERSION,
+                   CardGone, InfinitaryDown, history, item_recording, later_than, now_iso, parse_reading, parse_time,
+                   plain_lines, recording_type, thread_count)
 
 COLUMNS = ("Triage", "Not now", "Figuring it out", "In progress", "Ready for QA", "Done")
 # Basecamp marks the built-in columns by type in a card table's lists[], so their titles may be anything.
@@ -798,6 +798,8 @@ SIGN_IN = re.compile(r"sign[\s_-]?in|log[\s_-]?in", re.I)  # a button that signs
 MAX_MIRRORS = 20  # open mirrors at most; more cards wait until one closes
 CARDS_STATE = "infinitary-cards.json"
 CLOSED_NOTE = "This card was closed in Infinitary, so basecamp-mate completed this to-do."
+ENDED_NOTE = ("This card's author ended it in Infinitary, so basecamp-mate completed this to-do. Infinitary shows it "
+              "marked ended until it is closed there.")
 ANSWER = "answer"  # the first mate card's "I'll answer in the message box": answered in words, never offered as a step
 ALWAYS_ALLOW = "allow-always"  # "Always allow": a standing permission, offered as a step only with "always_allow"
 # Whose check of a mirror's step presses its button, by the config's "deciders": the roles, and how a note names them.
@@ -953,13 +955,14 @@ def change_note(seen, card, steps):
     return " ".join(["This card changed in Infinitary.", *said, replaced])
 
 
-def closed_note(rec):
-    """The comment on a mirror's to-do when its card closed in Infinitary: who answered it, when the bridge pressed it."""
+def closed_note(rec, ended=False):
+    """The comment on a mirror's to-do when its card closed in Infinitary: who answered it, when the bridge pressed it;
+    else that its author `ended` it."""
     p = rec.get("press") or {}
     if p.get("state") == "pressed":
         return (f"This card closed in Infinitary after basecamp-mate pressed “{p.get('label')}” for {p.get('name')}, so "
                 "basecamp-mate completed this to-do.")
-    return CLOSED_NOTE
+    return ENDED_NOTE if ended else CLOSED_NOTE
 
 
 def press_note(p):
@@ -1027,9 +1030,13 @@ class InfinitaryCards(Behavior):
     when `card show` counts more, and only when whole) come back as comments, except the
     captain's own, which include every comment the bridge sent.
 
-    A mirrored card missing from a whole card list (its "count" "N of N") is
-    shown once more; only Infinitary's own "No card" answer closes it, and its to-do is then
-    commented on and completed by its stored id. A list cut short completes nothing. Every 5
+    A mirror's to-do is commented on and completed by its stored id once `card show` answers
+    that its card no longer waits on the captain: "closed" (Infinitary keeps showing a closed
+    card), its place "ended" (its author ended it after the captain saw it), or "No card". A
+    listed mirror is shown every run anyway; one missing from a whole card list (its "count"
+    "N of N", or "0 open cards" for an empty list) is shown once more to learn this, and one
+    missing from a list cut short is left alone. A new card already closed or ended (listed
+    with place "ended") is never mirrored. Every 5
     minutes each open mirror's to-do is read back by its id: completed, trashed, archived or
     not_found closes that mirror alone (the card stays open in Infinitary, and is never
     mirrored again). While Infinitary does not answer (closed, its command off or missing),
@@ -1109,8 +1116,9 @@ class InfinitaryCards(Behavior):
             t.save_json(CARDS_STATE, state)
 
     def close_gone(self, state, listed, complete):
-        """Complete the to-do of each mirrored card Infinitary closed: missing from a whole list, and `card show` says
-        Infinitary has no such card. A list cut short closes nothing (logged once while it is)."""
+        """Complete the to-do of each mirrored card missing from a whole list that `card show` says no longer waits on
+        the captain (CardGone: closed, ended or not there); one still open stays. A list cut short closes nothing
+        (logged once while it is)."""
         t = self.t
         gone = {k: r for k, r in self.mirrors().items() if r.get("card") not in listed}
         if gone and not complete:
@@ -1123,8 +1131,8 @@ class InfinitaryCards(Behavior):
         for key, rec in sorted(gone.items()):
             try:
                 t.infinitary_card(self.axi, rec["card"])
-            except CardGone:
-                t.complete_mirror(key, rec, closed_note(rec))
+            except CardGone as e:
+                t.complete_mirror(key, rec, closed_note(rec, e.ended), e.how)
 
     def check_todos(self, state, listed):
         """Every 5 minutes, each open mirror's to-do read back by its stored id: one Basecamp shows completed, trashed or
@@ -1162,6 +1170,8 @@ class InfinitaryCards(Behavior):
             if key in todos:
                 continue
             why = left_out(c, self.types)
+            if why is None and ENDED_PLACE.match(str(c.get("place") or "")):
+                why = "ended by its author, so it waits on no one"
             if why is None and "sign-in" in logged.get(cid, ""):
                 why = logged[cid]  # its buttons, read once: not shown again every run
             full = None
@@ -1174,7 +1184,7 @@ class InfinitaryCards(Behavior):
                 try:
                     full = t.infinitary_card(self.axi, cid)
                 except CardGone:
-                    continue  # closed since the list was read
+                    continue  # closed or ended since the list was read: never mirrored
                 why = left_out(full, self.types)
             if why:
                 left[cid] = why
@@ -1229,7 +1239,8 @@ class InfinitaryCards(Behavior):
             state.pop("trouble")
 
     def tend(self, state, listed):
-        """Each open mirror whose card is still listed: its card shown again (a read), a press a stopped run left
+        """Each open mirror whose card is still listed: its card shown again (a read), and its to-do completed when the
+        card no longer waits on the captain (ended, or closed since the list was read); else a press a stopped run left
         "pressing" settled as "unknown", a press not yet told commented on, the to-do redrawn when the card's version
         changed (or its steps are not all made yet), else its checked steps read and the winning check pressed."""
         t = self.t
@@ -1238,8 +1249,9 @@ class InfinitaryCards(Behavior):
                 continue
             try:
                 full = t.infinitary_card(self.axi, rec["card"])
-            except CardGone:
-                continue  # closed since the list was read: close_gone completes it next run
+            except CardGone as e:
+                t.complete_mirror(key, rec, closed_note(rec, e.ended), e.how)
+                continue
             self.tending(state, key, lambda: self.tend_one(key, full))
 
     def tend_one(self, key, full):

@@ -312,8 +312,9 @@
   changes, the to-do's title and description, one comment, its old steps deleted and new
   ones made; and, once the card closes in Infinitary, one comment on that to-do and its
   completion. Every write uses the to-do and step ids stored in `todos.json`, never a text
-  match. A card counts as
-  closed only when a whole card list leaves it out and `card show` answers "No card". Every
+  match. A card counts as closed only when `card show` answers it closed, ended by its author
+  (its place `ended`), or "No card"; a mirrored card a card list leaves out is shown only when
+  that list is whole, and one `card show` answers open is never completed. Every
   5 minutes each open mirror's to-do is read back by its id, and again before a press;
   completed, trashed, archived or not_found closes that mirror alone and presses nothing.
   While Infinitary's cards can't be read, nothing is written to Basecamp or pressed. A dry

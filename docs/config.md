@@ -58,10 +58,11 @@ or by hand from
 - `infinitary_cards` (optional, needs `"inbox": {"target": "infinitary"}`): `{}` or
   `{"types": ["fm", ...], "list": <to-do list id>, "project": <project id>, "deciders":
   "captain", "always_allow": false}`: mirror Infinitary's own decision cards as to-dos
-  assigned to the captain, each button a step, completed when the card closes. A step's check,
-  or a comment that is exactly its button's name, presses that button in Infinitary; any
-  other comment from the captain or an operator goes to the card's thread, and the thread's
-  new replies come back as comments. `types` are the card types mirrored, by the type in
+  assigned to the captain, each button a step, completed when the card closes or its author
+  ends it. A step's check, or a comment that is exactly its button's name, presses that
+  button in Infinitary; any other comment from the captain or an operator goes to the card's
+  thread, and the thread's new replies come back as comments. `types` are the card types
+  mirrored, by the type in
   the card's id (`fm`, `merge`, `plan`, `integration`; default `["fm"]`); secrets and sign-in
   cards never are, and `"secrets"` is refused. `deciders` is whose check presses: `"captain"`
   (the default) or `"operators"` (the captain or an operator), by check or comment. `always_allow` (default
