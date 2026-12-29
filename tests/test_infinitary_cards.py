@@ -90,6 +90,7 @@ class CardStub(AxiStub, NotifStub):
         self.reply_answer = None  # None: sent (exit 0); a string: what a refusal prints (exit 1); an exception: raised
         self.threads = {}  # card id -> its thread's replies, as `card thread` lists them
         self.thread_count = None  # `card thread`'s "count", else "<n> of <n>" ("0 replies" when there are none)
+        self.fail_once = set()  # as NotifStub's `fail`, each for the first call it matches only
 
     def __call__(self, cmd, **kw):
         if cmd[0] == AXI and cmd[1] == "card" and cmd[2] == "act":
@@ -110,6 +111,11 @@ class CardStub(AxiStub, NotifStub):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
+            once = {f for f in self.fail_once if f in " ".join(core)}
+            if once:
+                self.fail_once -= once
+                self.calls.append(core)
+                return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
             answer = None if any(f in " ".join(core) for f in self.fail) else self.steps(core)
             if answer is not None:
                 self.calls.append(core)
@@ -1111,6 +1117,31 @@ class ThreadBack(Picked):
         self.assertEqual(self.rec()["thread_seen"], 15)
         self.assertEqual(len(self.threads_read()), 1)
         self.assertEqual(self.stub.sent, [])  # the agent's own comment is never sent back to the card
+
+    def test_a_reply_its_author_ends_the_card_with_comes_back_before_the_todo_completes(self):
+        # A bug the ended-card fix brought: an author that replies and ends the card in one turn, as a settle reply to
+        # a Basecamp comment does, had that reply never reach Basecamp once the ended card's to-do was completed.
+        self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Settled: rebasing first."})
+        self.stub.end(PICK["id"])
+        self.poll()
+        self.poll()
+        made = self.comments_made()
+        self.assertEqual([c.split(" (")[0] for c in made],
+                         ["Your first mate replied in the card's thread in Infinitary", behaviors.ENDED_NOTE])
+        self.assertTrue(made[0].endswith(":\n\nSettled: rebasing first."), made[0])
+        self.assertEqual(self.stub.made("todos complete"), [["todos", "complete", str(self.tid)]])
+
+    def test_an_ended_cards_reply_that_fails_to_post_keeps_its_todo_open_until_it_is_posted(self):
+        self.grow({"who": "crewmate", "at": "2026-12-13T10:06:00.000Z", "text": "CI is green."})
+        self.stub.end(PICK["id"])
+        self.stub.fail_once.add("comments create")  # the reply's post fails; the closing comment would go through
+        self.poll()
+        self.assertEqual(self.stub.made("todos complete"), [])
+        self.assertNotIn("closed", self.rec())
+        self.poll()
+        self.assertEqual([c.split(" (")[0] for c in self.comments_made()],
+                         ["A crewmate replied in the card's thread in Infinitary", behaviors.ENDED_NOTE])
+        self.assertEqual(self.stub.made("todos complete"), [["todos", "complete", str(self.tid)]])
 
     def test_a_thread_cut_short_brings_nothing_back(self):
         self.grow({"who": "firstmate", "at": "2026-12-13T10:06:00.000Z", "text": "Done."})

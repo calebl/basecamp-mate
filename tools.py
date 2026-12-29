@@ -109,11 +109,12 @@ class InfinitaryDown(RuntimeError):
 
 class CardGone(RuntimeError):
     """`infinitary-axi card show` answered that the card no longer waits on the captain: closed (`how` it ended, as
-    Infinitary says), ended by its author after the captain saw it (`ended`), or not there at all ("No card")."""
+    Infinitary says), ended by its author after the captain saw it (`ended`), or not there at all ("No card"). `card`
+    is what `card show` answered, when it answered the card."""
 
-    def __init__(self, msg, how=None, ended=False):
+    def __init__(self, msg, how=None, ended=False, card=None):
         super().__init__(msg)
-        self.how, self.ended = how, ended
+        self.how, self.ended, self.card = how, ended, card
 
 
 class Tools:
@@ -747,9 +748,10 @@ class Tools:
         if out.get("id") != card:
             raise InfinitaryDown(f"infinitary-axi card show {card} answered another card: {str(out.get('id'))[:100]}")
         if out.get("closed"):
-            raise CardGone(f"Infinitary card {card} is closed ({out['closed']})", how=str(out["closed"]))
+            raise CardGone(f"Infinitary card {card} is closed ({out['closed']})", how=str(out["closed"]), card=out)
         if ENDED_PLACE.match(str(out.get("place") or "")):
-            raise CardGone(f"Infinitary card {card} was ended by its author", how="ended by its author", ended=True)
+            raise CardGone(f"Infinitary card {card} was ended by its author", how="ended by its author", ended=True,
+                           card=out)
         return out
 
     def infinitary_thread(self, axi, card):

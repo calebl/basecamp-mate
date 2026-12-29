@@ -1240,9 +1240,10 @@ class InfinitaryCards(Behavior):
 
     def tend(self, state, listed):
         """Each open mirror whose card is still listed: its card shown again (a read), and its to-do completed when the
-        card no longer waits on the captain (ended, or closed since the list was read); else a press a stopped run left
-        "pressing" settled as "unknown", a press not yet told commented on, the to-do redrawn when the card's version
-        changed (or its steps are not all made yet), else its checked steps read and the winning check pressed."""
+        card no longer waits on the captain (ended, its new thread replies brought back first, or closed since the list
+        was read); else a press a stopped run left "pressing" settled as "unknown", a press not yet told commented on,
+        the to-do redrawn when the card's version changed (or its steps are not all made yet), else its checked steps
+        read and the winning check pressed."""
         t = self.t
         for key, rec in sorted(self.mirrors().items()):
             if rec.get("card") not in listed:
@@ -1250,6 +1251,12 @@ class InfinitaryCards(Behavior):
             try:
                 full = t.infinitary_card(self.axi, rec["card"])
             except CardGone as e:
+                if e.ended:
+                    # Its author may reply and end it in one turn, as a settle reply to a Basecamp comment does: that
+                    # reply reaches Basecamp before the to-do completes. A closed card's `card show` counts no replies.
+                    self.tending(state, key, lambda: self.bring_back(key, rec, e.card))
+                    if key in state.get("trouble", {}):
+                        continue  # completed next run, once its replies are brought back
                 t.complete_mirror(key, rec, closed_note(rec, e.ended), e.how)
                 continue
             self.tending(state, key, lambda: self.tend_one(key, full))

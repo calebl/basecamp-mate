@@ -249,9 +249,11 @@ hand:
 - **When its author ends the card** after you saw it, Infinitary keeps it on your stack,
   marked ended, until you close it there (`card list` and `card show` give its place as
   `ended`). Nothing can be answered on it any more, so the next run completes its to-do too,
-  with a comment saying its author ended it. Basecamp then shows the to-do done while your
-  stack in Infinitary still shows the card, until you close it there. A new card that is
-  already ended or closed is never mirrored.
+  with a comment saying its author ended it. The thread's new replies come back first, so a
+  reply its author wrote as it ended the card still reaches the to-do; a reply that fails to
+  post keeps the to-do open until a later run posts it. Basecamp then shows the to-do
+  done while your stack in Infinitary still shows the card, until you close it there. A new
+  card that is already ended or closed is never mirrored.
 - **When you close the to-do** (complete, trash or archive it) or Basecamp no longer finds it,
   only that card's mirror stops, within 5 minutes. Nothing is pressed, the card stays open in
   Infinitary, and it isn't mirrored again. Other mirrors carry on.
