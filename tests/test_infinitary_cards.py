@@ -1202,11 +1202,12 @@ class ThreadBack(Picked):
         self.assertEqual(self.stub.sent, [])  # the agent's own comment is never sent back to the card
 
     def test_every_new_reply_but_the_captains_reaches_the_todo_before_an_ended_card_completes_it(self):
-        # A bug the ended-card fix brought: an author that replies and ends the card in one turn, as a settle reply to
-        # a Basecamp comment does, had that reply never reach Basecamp once the ended card's to-do was completed. A
-        # bounded check over who wrote the replies left as the card ended, in what order, and a first post to Basecamp
-        # failing once or not. Expected: each reply not the captain's, in order, then the ended note; the to-do
-        # completed once, and not in a run whose post failed.
+        # Rule: every new reply in an ended card's thread but the captain's reaches its to-do, in order, before the
+        # to-do completes, and a run whose post fails completes nothing; an author may reply and end the card in one
+        # turn, as a settle reply to a Basecamp comment does. Bounded over who wrote the replies left as the card ended
+        # (none to three, by the first mate, a crewmate or the captain) and a first post to Basecamp failing once or
+        # not. Expected: each reply not the captain's, in order, then the ended note; the to-do completed once, and not
+        # in a run whose post failed.
         writers = ((), ("firstmate",), ("crewmate",), ("captain",), ("captain", "firstmate"), ("firstmate", "crewmate"),
                    ("crewmate", "captain", "firstmate"))
         said = {"firstmate": "Your first mate replied", "crewmate": "A crewmate replied"}
