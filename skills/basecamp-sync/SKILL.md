@@ -14,7 +14,7 @@ check-in answering (`checkins`), release announcements (`releases`), decision to
 (`todos`), reports (`message_board`), Pings (`pings`: the owner's direct messages to the
 agent's login, outside the project), to-do requests (`assigned_todos`: to-dos the owner
 assigns to the agent's login, in the project or, with `"scope": "account"`, anywhere in the account), card requests (`assigned_cards`: cards the owner assigns to the agent's login, handled the same way), card step requests (`assigned_steps`: a card's checklist items assigned to the agent's login), inbox delivery (`inbox`), the session alert (`session_alert`: one chat line
-to the owner while no firstmate session holds the home's lock and inbox notes wait, as after a reboot) and notifications (on
+to the owner once no firstmate session has held the home's lock for 2 minutes while inbox notes wait, as after a reboot, and one when a session is back) and notifications (on
 with a `profile`: every run reads the agent login's Basecamp notifications and boosts and
 runs the reader for each thread that changed, so the captain's input arrives within about
 half a minute; it relays their @mentions and Replies to the login on anything it follows, and

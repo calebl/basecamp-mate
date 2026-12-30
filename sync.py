@@ -42,7 +42,8 @@ Deterministic, no model calls. Safety bounds, enforced here:
     writes besides the card mirror are 👀/👍 acknowledgement boosts, marking the agent
     login's handled notifications read, a Message Board announcement per new GitHub
     release, and, with "session_alert", one chat line to the owner while the firstmate
-    session is down and inbox notes wait (once per outage), and, with "timesheet", one
+    session is down and inbox notes wait (once per outage, and one more when the session
+    is back), and, with "timesheet", one
     timesheet entry per piece of work per finished day (timesheet.json keeps each one posted);
   - only the explicit commands post, run by the agent, and each refuses to when no
     profile is set or the profile signs in as the owner;

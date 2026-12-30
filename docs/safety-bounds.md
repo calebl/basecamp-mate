@@ -56,7 +56,7 @@
 - Cards are never deleted, trashed or archived. Cards whose task left the backlog are
   left as they are (the run logs how many).
 - The sync never posts as a comment, and never to chat, except the opt-in session alert
-  (one line per outage, below) and, with `blocked` on, the short reply to a blocked sender
+  (one line per outage and one when the session is back, below) and, with `blocked` on, the short reply to a blocked sender
   where they addressed the agent (see [Blocked senders](people.md#blocked-senders)). Its other automatic post is a
   release announcement, and only on the Message Board (below). Otherwise the only thing that
   posts is the explicit `basecamp-mate reply` command below, run by the relaying agent to
@@ -334,13 +334,24 @@
   `<fm_home>/state/.lock` (the primary session's pid) and the pending notes in
   `<fm_home>/state/inbox/`. The session is down when no live process holds the lock; a lock
   written before this boot counts as down even when its pid now names another process.
-  Once it is down and the oldest pending note has waited `after_minutes` (default 15), the
+  Once it has been down for 2 minutes (fixed, so a quick restart stays quiet) and the
+  oldest pending note has waited `after_minutes` (default 15), the
   run posts one line in the `chat`, @mentioning the owner: the session is down and N
-  messages have waited since when. `session-alert.json` records it, so later runs stay quiet;
-  a session holding the lock again clears it (logged), and the next outage alerts again. A
-  failed post is logged `FAILED session alert` and retried next run; a profile that is the
-  owner never posts. The alert does not restart the session: relaunching it after boot is
-  left to the operator for now.
+  messages have waited since when. The 2 minutes count from the first run that saw the
+  session down, whether or not notes waited then, and start over once a session holds the
+  lock. `session-alert.json` records the alert, so later runs stay quiet;
+  a session holding the lock again clears it (logged), and the next outage alerts again.
+  When the alert was posted, clearing it also posts one line in the same chat saying the
+  session is running again, @mentioning no one; an outage that never alerted gets no such line. A
+  failed post is logged (`FAILED session alert`, `FAILED session back-up line`) and retried
+  next run; if the session goes down long enough to alert again before the back-up line
+  got through, the new alert replaces it. A profile that is the
+  owner never posts. A dry run posts nothing and writes no state, the time it first saw the
+  session down included. Once a note has waited long enough it logs the alert it would post
+  and, during the 2 minutes, how many seconds are left (all of them when no timer run has
+  recorded the session down); once a session is back, it logs the back-up line still due.
+  The alert does not restart the session: relaunching it after boot is left to the operator
+  for now.
 - Acknowledgement boost: when the run records a new captain comment or approval, the
   acting user boosts it once (the comment itself, or the card for an approval). A comment
   whose text contains `?` is recorded with `"kind": "question"` and gets 👀 ("looking into

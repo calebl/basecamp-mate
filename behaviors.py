@@ -1766,22 +1766,31 @@ class InboxReplies(Behavior):
             self.t.log(f"FAILED {said}, retrying next run: {why}")
 
 
+DOWN_WAIT = 120  # seconds no session has held the lock before the session alert may post: a restart is quicker
+
+
 class SessionAlert(Behavior):
     """Tell the owner in chat when the home's firstmate session is down while inbox notes wait for it.
 
     "session_alert": {"chat": <chat id>, "after_minutes": 15} (with "inbox" on) checks each
     minute, read-only, the inbox delivery's firstmate home: whether a live process holds its
     primary session lock (state/.lock; a lock from before this boot is stale) and how long
-    its oldest pending note has waited. Once no session holds the lock and a note has waited
-    "after_minutes", it posts one line in the chat, @mentioning the owner, and records it in
-    session-alert.json so the next runs stay quiet; a session holding the lock again clears it.
-    A failed post is logged and retried next run; it never fails the sync. A dry run logs only.
+    its oldest pending note has waited. Once no session has held the lock for DOWN_WAIT (so a
+    quick restart stays quiet) and a note has waited "after_minutes", it posts one line in the
+    chat, @mentioning the owner, and records it in session-alert.json so the next runs stay
+    quiet. A session holding the lock again clears it and, when the alert was really posted,
+    posts one line saying so, mentioning no one. session-alert.json keeps "down_since" (when a
+    run first saw the session down, notes or not; dropped once one holds the lock) and
+    "back_due" (a back-up line still to post; a new alert replaces it). A failed post is logged
+    and retried next run; it never fails the sync. A dry run logs only, writing no state: with
+    no "down_since" saved, it takes the session to have gone down just now.
 
     With "inbox" "target": "infinitary" there is no firstmate session to watch: it reads the
     inbox delivery's inbox.json instead, and posts once notes have failed for "after_minutes"
     ("down": Infinitary closed, its command off or missing; the records wait and are sent
     once it takes notes again) or no turned-on rule has listened to Infinitary's inbox for
-    that long ("unheard"); a note taken with a rule listening clears it.
+    that long ("unheard"); a note taken with a rule listening clears it. DOWN_WAIT and the
+    back-up line are not for this target.
     """
     name, keys, every = "session-alert", ("session_alert",), 60
 
@@ -1809,20 +1818,27 @@ class SessionAlert(Behavior):
         state = t.load("session-alert.json", {})
         holder = t.session_holder(self.fm_home)
         if holder is not None:
-            if state.get("alerted"):
-                t.log(f"session alert cleared: pid {holder} holds the firstmate session lock again")
-                if not t.dry:
-                    t.save_json("session-alert.json", {})
-            return
+            return self.session_up(state, holder)
         if state.get("alerted"):
             return
+        now = datetime.now(timezone.utc)
+        try:
+            down = parse_time(state["down_since"])
+        except (KeyError, ValueError):
+            down = now
+            state["down_since"] = now_iso()
+            if not t.dry:
+                t.save_json("session-alert.json", state)
         notes = t.waiting_notes(self.fm_home)
-        now = datetime.now(timezone.utc).timestamp()
-        if not notes or now - notes[0] < self.after:
+        if not notes or now.timestamp() - notes[0] < self.after:
+            return
+        wait = DOWN_WAIT - (now - down).total_seconds()
+        if wait > 0 and not t.dry:
             return
         since = t.local_time(datetime.fromtimestamp(notes[0], timezone.utc))
         if t.dry:
-            t.log(f"dry session alert: post in chat {self.chat}, {len(notes)} note(s) waiting since {since}")
+            t.log(f"dry session alert: post in chat {self.chat}, {len(notes)} note(s) waiting since {since}"
+                  + (f", once no session has held the lock for {math.ceil(wait)} more seconds" if wait > 0 else ""))
             return
         if t.refused("session alert", "owner"):
             t.save_json("session-alert.json", {"alerted": now_iso(), "refused": True})
@@ -1839,6 +1855,33 @@ class SessionAlert(Behavior):
         t.save_json("session-alert.json", {"alerted": now_iso(), "line": line.get("id"), "notes": len(notes)})
         t.log(f"session alert: posted line {line.get('id')} in chat {self.chat}: no session holds the lock, "
               f"{len(notes)} note(s) waiting since {since}")
+
+    def session_up(self, state, holder):
+        """A session holds the lock: forget the downtime, and post the back-up line a posted alert is owed."""
+        t = self.t
+        if state.get("alerted"):
+            t.log(f"session alert cleared: pid {holder} holds the firstmate session lock again")
+        # A refused alert was never posted, and one with a "reason" was about Infinitary: neither is owed a line.
+        posted = state.get("alerted") and not state.get("refused") and not state.get("reason")
+        due = state.get("back_due") or (now_iso() if posted else None)
+        if t.dry:
+            if due:
+                t.log(f"dry session alert: post in chat {self.chat} that the session is running again")
+            return
+        owed = {"back_due": due} if due else {}
+        if state != owed:  # saved before the post, so a later outage alerts even while this line keeps failing
+            t.save_json("session-alert.json", owed)
+        if not due:
+            return
+        try:
+            if not t.refused("session back-up line", "owner"):
+                line = t.chat_line(self.chat, "<div>This home's firstmate session is running again: a session holds "
+                                              f"its lock at {html.escape(self.fm_home)}.</div>")
+                t.log(f"session alert: posted line {line.get('id')} in chat {self.chat}: the session is running again")
+        except Exception as e:
+            t.log(f"FAILED session back-up line in chat {self.chat}, retrying next run: {type(e).__name__}: {e}")
+            return
+        t.save_json("session-alert.json", {})
 
     def run_infinitary(self):
         """The alert for the Infinitary target: Infinitary not taking notes, or no rule listening, for "after_minutes"."""

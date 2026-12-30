@@ -29,8 +29,9 @@ in the chats) and --checkins <time zone> (the one Automatic Check-ins questionna
 --no-releases leaves release announcements out. --inbox delivers each pending record
 as a firstmate inbox note, and the wake check then watches only failures;
 --session-alert [MINUTES] (with --inbox) adds the session alert: one line in the dock's
-chat, @mentioning the owner, once no firstmate session holds this home's lock while an
-inbox note has waited that long (default 15), so a reboot cannot strand messages unseen. --pings
+chat, @mentioning the owner, once no firstmate session has held this home's lock for 2
+minutes while an inbox note has waited that long (default 15), so a reboot cannot strand
+messages unseen, and one line when a session is back. --pings
 relays the owner's Pings (direct messages) to the --login, which live outside the
 project. --assigned-todos treats a to-do the owner assigns to the --login in the
 project as a request: relayed, acknowledged and tracked until done;
@@ -926,8 +927,9 @@ def cli(argv, **kw):
     ap.add_argument("--inbox", action="store_true",
                     help="deliver each new pending record as a note in this home's firstmate inbox (the wake)")
     ap.add_argument("--session-alert", nargs="?", const=15, type=int, metavar="MINUTES",
-                    help="with --inbox: tell the owner once in the dock's chat when no firstmate session holds this "
-                         "home's lock while an inbox note has waited MINUTES (default 15); clears when one does again")
+                    help="with --inbox: tell the owner once in the dock's chat when no firstmate session has held "
+                         "this home's lock for 2 minutes while an inbox note has waited MINUTES (default 15), and "
+                         "when one does again")
     ap.add_argument("--infinitary", nargs="?", const="", metavar="AXI_PATH",
                     help="hand records to Infinitary's first mate: each as a note in Infinitary's inbox through "
                          "infinitary-axi (this path, else the one on PATH), with the card mirror off; --home is any "

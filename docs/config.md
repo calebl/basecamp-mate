@@ -78,8 +78,9 @@ or by hand from
   either, `todos` is required. `init --infinitary --todos --infinitary-cards` writes `{}`.
   See [Infinitary's own cards in Basecamp](infinitary.md#infinitarys-own-cards-in-basecamp).
 - `session_alert` (optional, needs `inbox`): `{"chat": <chat id>, "after_minutes": 15}`: post
-  one line to the owner in that chat once no firstmate session holds that home's lock while
-  an inbox note has waited `after_minutes`. With the Infinitary target, once Infinitary has
+  one line to the owner in that chat once no firstmate session has held that home's lock for
+  2 minutes and an inbox note has waited `after_minutes`, and one more, mentioning no one,
+  when a session holds it again. With the Infinitary target, once Infinitary has
   taken no notes, or no rule has listened to its inbox, for `after_minutes`.
 - `notifications` (optional): on whenever `profile` is set. `false` turns it off;
   `{"mark_read": false}` leaves handled notifications unread; `{"unmonitored": false}`
@@ -156,7 +157,7 @@ claim, in `~/.local/state/basecamp-mate/runs/`; see [One home per project and lo
 | `checkins.json` | the script | check-in question id -> dates recorded as due (`recorded`) and dates answered (`answered`) |
 | `inbox.json` | the script | the line cursor of `pending-comments.jsonl` delivered to the inbox, and request ids whose failure was logged; with the Infinitary target also where its records start (`start`), and since when notes have failed (`down`, with the last error) or no rule has listened to Infinitary's inbox (`unheard`) |
 | `inbox-replies.json` | the script | the sequence of the last `fm-inbox.sh reply` read (`cursor`, set on the first run without posting), the notes whose reply is to be posted again (`retry`), and those whose failure was logged (`failing`) |
-| `session-alert.json` | the script | the session alert posted for the current outage (when, its line id, how many notes waited, or with Infinitary its `reason`); empty while a session holds the lock |
+| `session-alert.json` | the script | the session alert posted for the current outage (when, its line id, how many notes waited, or with Infinitary its `reason`), when the session was first seen down (`down_since`) and a "running again" line still to post (`back_due`); empty while a session holds the lock and no line is due |
 | `infinitary-cards.json` | the script | the Infinitary card mirror's spells: since when Infinitary's cards could not be read (`down`, with the last error), whether the card list held only some open cards (`cut_short`), the cards left out and why (`left_out`), mirrors whose to-do could not be made (`failing`), the open-mirror cap reached (`capped`), when the mirrors' to-dos were last read back (`checked`), and mirrors whose steps or press hit a Basecamp failure, with the last one (`trouble`) |
 | `mcp-handled.json` | `mcp_server.py` | the records Infinitary's first mate marked handled with `done` (id -> when), so `pending` lists only the rest |
 | `messages.json` | the script | per agent message: comment cursor, owner comments recorded, acknowledgement boosts queued and done, comments replied to and how each was answered (`answers`: the boost that answered it, or none for a comment or line); boost counts and boosts seen on the messages and their comments |

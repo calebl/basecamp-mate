@@ -226,6 +226,10 @@ home's records (the mate app's, a terminal's, another home's) left alone, a fail
 logged once and retried until it posts without holding up a later reply, a reply the login
 refuses retried, a check-in or request skipped, a Ping and a mention answered where they
 were made, a dry run, and the behavior being on only with inbox delivery to a firstmate home.
+`tests/test_session_alert.py` covers the session alert: one post per outage, the 2-minute
+wait (a quick restart, downtime with no notes waiting), the line when the session is back
+(once, mentioning no one, retried after a failure, none after a refused alert), a new outage
+while that line is still due, state files from before the wait, a dry run and the config's refusals.
 `tests/test_infinitary.py` covers the Infinitary target with `infinitary-axi` stubbed: each
 new record noted once with its request id and source and the agent's records' `start` kept,
 the note's commands named as MCP actions (the request ids, facts and what someone wrote
