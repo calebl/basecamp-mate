@@ -506,6 +506,13 @@ class DoctorTest(Base):
         self.assertEqual(self.doctor(self.home), 1)
         self.assertIn("missing its 'In progress' column", self.text())
 
+    def test_a_dock_tool_turned_off_is_named_turned_off_not_gone(self):
+        # Source: the cli-reads review: `projects show` leaves a turned-off tool out unless --all, which would read as gone.
+        self.healthy()
+        next(d for d in self.stub.dock if d["id"] == 700)["enabled"] = False
+        self.assertEqual(self.doctor(self.home), 1)
+        self.assertIn("The project's chat tool (700) is turned off.", self.text())
+
     def test_renamed_column_is_a_note_not_a_problem(self):
         self.healthy()
         for lst in self.stub.tables["100"]["lists"]:

@@ -4,7 +4,7 @@
 python3 -m unittest discover -s tests -v
 ```
 
-`tests/test_basecamp_cli.py` covers the one CLI wrapper: a retryable failure tried again, a cut-short list a failure, an `ok` with a failing exit, unreadable output, a timeout and a missing CLI, and stored timestamps comparing the same whichever way the CLI wrote them;
+`tests/test_basecamp_cli.py` covers the one CLI wrapper: a retryable failure tried again, a cut-short `--all` list a failure (and a `--limit` read not), an `ok` with a failing exit, unreadable output, a timeout and a missing CLI, and stored timestamps comparing the same whichever way the CLI wrote them;
 `tests/test_sync.py` covers the existing behaviors, including a chat reply's @names as mentions (only people on its project, never in a quote) and `render_reply`, and is unchanged by the layer split;
 `tests/test_tools.py` covers the to-do and message tools, the to-do comment reader, every
 comment read asking for all comments and a limited read keeping the newest, the

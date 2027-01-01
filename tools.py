@@ -128,7 +128,7 @@ class Tools:
         self.dir = os.path.dirname(self.config_path)
         self.held = set()
         self._catch_up = False  # catch_up_since's answer once known (None: no catch-up)
-        self.notices = set()  # notices from any command that are not a truncation, each logged once
+        self.notices = set()  # notices from any command that are not a cut-short `--all` list, each logged once
         # Projects of watched chats (`sync.py watch`) another live home on this login reads as its project, set by
         # Sync.claim each run: those chats are skipped, so that home reads them alone.
         self.watch_held = set()
@@ -364,7 +364,8 @@ class Tools:
     def bc(self, *args, input=None, project=None, tries=3):
         """Run the basecamp CLI on the configured project, or on `project` (another bucket of the account) when given,
         and return its "data"; basecamp_cli.Cli decides what counts as a failure and which are tried again (up to `tries`
-        runs in all). A notice other than a cut-short list is logged once and ignored.
+        runs in all). A notice other than a cut-short `--all` list is logged once and ignored; a `--limit` read is cut short
+        on purpose, so its "Showing n of m" notice is one of those.
 
         Nothing fails silently: a call that is not a clean success raises BasecampError naming the call, the CLI's error
         code and its exit status."""
