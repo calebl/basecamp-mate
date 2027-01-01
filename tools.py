@@ -473,7 +473,7 @@ class Tools:
 
     def wrong_login(self):
         """Why nothing may run as this login, or None: the config names no "agent", the login signs in as someone other
-        than the agent, or who it signs in as could not be read. Reads /my/profile.json afresh on each call (with a
+        than the agent, or who it signs in as could not be read. Reads `people show me` afresh on each call (with a
         profile, that read is the run's acting identity); writes nothing."""
         login = f"the sign-in {self.profile}" if self.profile else "the default sign-in"
         if self.agent_id is None:
@@ -487,7 +487,7 @@ class Tools:
         try:
             me = self.bc("people", "show", "me") or {}
         except (RuntimeError, subprocess.TimeoutExpired) as e:
-            return (f"login check: could not read who {login} is (/my/profile.json: {e}), so nothing ran; if it keeps "
+            return (f"login check: could not read who {login} is (people show me: {e}), so nothing ran; if it keeps "
                     f"failing, {relogin}")
         if self.profile:
             self._acting, self._acting_sgid = me.get("id"), me.get("attachable_sgid")
@@ -2997,7 +2997,7 @@ class Tools:
         return result
 
     def bucket_people(self, bucket):
-        """The ids of everyone on project `bucket` (/projects/<id>/people.json), read once a run per project when a
+        """The ids of everyone on project `bucket` (`people list --all`), read once a run per project when a
         reply first needs them; empty (no one to mention) when that read fails."""
         key = str(bucket)
         if key not in self._bucket_people:

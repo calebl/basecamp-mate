@@ -7,7 +7,7 @@ used with BASECAMP_NO_KEYRING=1):
 
   - Before a renewal, the profile's entry is copied beside the file (`credentials.json.basecamp-mate-backup`,
     mode 0600), but only while the file still holds it and only once the login is confirmed to
-    sign in as the agent (the config's "agent", read back from /my/profile.json): a login someone
+    sign in as the agent (the config's "agent", read back from `people show me`): a login someone
     else signed in to the profile is never copied, so it can never be restored either. Each copied
     entry's fingerprint is marked as an agent's in `credentials.json.basecamp-mate-verified`, and
     an entry whose fingerprint is marked already is copied without reading the profile again.
@@ -267,7 +267,7 @@ class Login:
         return {"fingerprint": fingerprint(entry), "agent": self.agent}
 
     def signs_in_as_agent(self):
-        """True when the login reads back as the config's "agent" (/my/profile.json, one try); False on any failure, and
+        """True when the login reads back as the config's "agent" (`people show me`, one try); False on any failure, and
         always without an "agent"."""
         if self.agent is None:
             return False
