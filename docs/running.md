@@ -19,7 +19,7 @@ minutes (by the token's own `expires_at`) and guards the login the `basecamp` CL
 
 - Before a renewal it copies the profile's entry of that file to
   `credentials.json.basecamp-mate-backup` beside it (mode 0600), but only while the file
-  still holds it and only once `/my/profile.json` confirms the login signs in as the
+  still holds it and only once `basecamp people show me` confirms the login signs in as the
   config's `agent`. A login someone else signed in to the profile is never copied, so it can
   never be restored. Each copied entry's fingerprint (never its tokens) is marked in
   `credentials.json.basecamp-mate-verified`, and an entry already marked is copied again
@@ -54,7 +54,7 @@ run beside another home's live run on the same thing with the same login;
 
 A sign-in can be given to the wrong person: after a login outage, someone approves
 `basecamp auth login -P <profile>` in a browser signed in as themselves. Before anything
-else, each timer run reads `/my/profile.json` and compares its id with the config's `agent`
+else, each timer run reads `basecamp people show me` and compares its id with the config's `agent`
 (see [Config and state](config.md)), reads it again once it holds the state lock, and
 once more just before it writes its run claim. If the login signs in as anyone else, the run does nothing more: it reads no notifications,
 Pings or threads, boosts nothing, marks nothing read, writes no record, inbox note, state
@@ -68,7 +68,7 @@ FAILED wrong login: the sign-in firstmate is Jay Park (50519852), not the agent 
 The command starts with `BASECAMP_NO_KEYRING=1` only when the run had it set (as `setup`
 installs the timer), so it signs in to the same credential store the feed reads.
 
-A run that cannot read `/my/profile.json` at all is skipped the same way, with a
+A run that cannot read `basecamp people show me` at all is skipped the same way, with a
 `FAILED login check` line, and so is a config without `agent`, with a `FAILED login check`
 line that says to add it by hand or to re-run `init` with `--agent <id>`. `init` adds it
 without `--force` only when the rest of the config matches what `init` discovers (apart
@@ -99,7 +99,7 @@ the config:
 
 ```sh
 basecamp auth login -P firstmate --account <account id>
-basecamp api get /my/profile.json -P firstmate
+basecamp people show me -P firstmate
 ```
 
 Its token is short-lived; `run.sh` renews it with `basecamp auth refresh -P <profile>`

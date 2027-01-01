@@ -50,7 +50,7 @@ class Confirmed(NotifBase):
         self.stub.my_boosts = received(2, dict(boost(60), created_at=ago(5)))
         self.stub.calls.clear()
         self.poll()
-        self.assertEqual(self.stub.gets().count("/my/boosts.json"), 1)
+        self.assertEqual(self.stub.gets().count("api get /my/boosts.json"), 1)
         self.assertEqual([b[0] for b in self.boosts()], [60])
 
     def test_an_unlisted_recent_boost_is_retried_until_the_feed_lists_it(self):

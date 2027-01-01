@@ -1,6 +1,6 @@
 """Tests for the assigned-cards behavior: cards the listened-to people assign to the agent's login, as requests.
 
-/my/assignments.json, the cards, their comments and the notifications are stubbed; nothing touches the network.
+`assignments list`, the cards, their comments and the notifications are stubbed; nothing touches the network.
 """
 import json, os, sys, unittest
 from types import SimpleNamespace
@@ -24,7 +24,7 @@ def card(id, by=CAPTAIN, to=(ACTING,), title="Address security issues", content=
 
 
 class CardStub(AssignStub):
-    """Adds cards: listed in /my/assignments.json as "card", refetched by id, and completed with `basecamp cards done`.
+    """Adds cards: listed in `assignments list` as "card", refetched by id, and completed with `basecamp cards done`.
 
     Like Basecamp, the listing has each entry's own "assignees", and also lists a card that is not assigned to the
     acting user but holds a step that is ("steps": its step ids for the acting user), with those steps as "children".
@@ -39,7 +39,7 @@ class CardStub(AssignStub):
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
             ok = lambda data: SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
-            if core[:3] == ["api", "get", "/my/assignments.json"]:
+            if core[:2] == ["assignments", "list"]:
                 out = super().__call__(cmd, **kw)
                 data = json.loads(out.stdout)["data"]
                 data["non_priorities"] += [{"id": c["id"], "type": "card", "content": c["title"], "completed": False,
@@ -52,9 +52,9 @@ class CardStub(AssignStub):
                                            if not c["completed"] and (self.me in [a["id"] for a in c["assignees"]]
                                                                       or c.get("steps"))]
                 return ok(data)
-            if core[:2] == ["api", "get"] and "/card_tables/cards/" in core[2]:
+            if core[:2] == ["cards", "show"] and core[2] not in self.card_records:
                 self.calls.append(core)
-                cid = core[2].rsplit("/", 1)[1][:-5]
+                cid = core[2]
                 if cid not in self.cards:  # deleted, or out of this login's reach
                     return SimpleNamespace(stdout=json.dumps({"ok": False, "code": "not_found", "error": "Resource not found"}),
                                            stderr="", returncode=1)
@@ -133,8 +133,8 @@ class Sweep(CardBase):
         self.poll()
         self.poll()
         self.assertEqual([(r["kind"], r["todo"]) for r in self.pending()], [("card-request", 42)])
-        fetched = [c[2] for c in self.stub.calls if c[:2] == ["api", "get"] and "/card_tables/cards/" in c[2]]
-        self.assertNotIn(f"/buckets/{PROJECT}/card_tables/cards/41.json", fetched)
+        fetched = [c[2] for c in self.stub.calls if c[:2] == ["cards", "show"]]
+        self.assertNotIn("41", fetched)
         self.assertNotIn("request-41", self.todos())
 
     def test_assigned_todos_alone_leaves_cards_alone(self):
@@ -184,7 +184,7 @@ class Notifications(CardBase):
         self.notify(note(10, "Event", thread=41, path="cards"))  # no such card: deleted, or out of reach
         self.assertEqual(self.stub.marked, [["10"]])
         self.notify(note(10, "Event", thread=41, path="cards"))
-        self.assertEqual(self.stub.paths().count(f"/buckets/{PROJECT}/card_tables/cards/41.json"), 1)
+        self.assertEqual(self.stub.calls.count(["cards", "show", "41", "--no-comments"]), 1)
         self.add_card(card(42))
         self.notify(note(11, "Event", thread=42, path="cards"))
         del self.stub.cards["42"]

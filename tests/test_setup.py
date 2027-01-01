@@ -9,6 +9,7 @@ import doctor, init_home, setup_home  # noqa: E402
 from test_init import CAPTAIN, ACTING, COLS, FakeSystem, table  # noqa: E402
 
 ACCOUNT, PROJECT = "1111111", "22222222"
+SLIM = {"id", "name", "email_address", "title", "employee", "admin", "client"}  # what `people list` keeps of a person
 
 
 def done(data=None, ok=True, **extra):
@@ -32,7 +33,7 @@ class Stub:
         self.unread = 3  # the agent's unread notifications
         self.active = {}
         self.next_id = 1000
-        self.version = "0.12.0"
+        self.version = "0.36.0"
 
     def __call__(self, cmd, **kw):
         if cmd[0] in ("basecamp", "run.sh") or cmd[0].endswith("/run.sh"):
@@ -100,22 +101,25 @@ class Stub:
             t = self.tables[args[args.index("--card-table") + 1]]
             t["lists"].append({"id": self.next_id, "title": args[3], "type": "Kanban::Column"})
             return done({"id": self.next_id})
-        if args[:2] == ["api", "get"]:
+        if args == ["projects", "show", PROJECT]:
+            return done({"id": int(PROJECT), "name": "HQ", "dock": copy.deepcopy(self.dock)})
+        if args[:3] == ["people", "list", "--all"]:  # the account's (or, with -p, the project's) people, as the CLI's slim list
+            return done([{k: v for k, v in p.items() if k in SLIM} for p in self.people])
+        if args == ["people", "show", "me"]:
+            return done({"id": ACTING, "name": "Firstmate"})
+        if args == ["vaults", "show", "4242", "-p", PROJECT]:
+            return done({"title": "Backups"})
+        if args[:2] == ["cards", "columns"]:
+            assert args[-2:] == ["-p", PROJECT], args
+            return done(copy.deepcopy(self.tables[args[args.index("--card-table") + 1]]["lists"]))
+        if args[:2] == ["api", "get"]:  # the reads no named command answers as this needs
             path = args[2]
-            if path == f"/projects/{PROJECT}.json":
-                return done({"id": int(PROJECT), "name": "HQ", "dock": copy.deepcopy(self.dock)})
             if path == f"/projects/{PROJECT}/people.json":
                 return done(self.people)
-            if path.startswith("/people.json?page="):  # the account's people, one page
+            if path.startswith("/people.json?page="):  # the account's people with their company, one page
                 return done(self.people if path.endswith("=1") else [])
-            if path == "/my/profile.json":
-                return done({"id": ACTING, "name": "Firstmate"})
-            if path == f"/buckets/{PROJECT}/vaults/4242.json":
-                return done({"title": "Backups"})
             if path == "/my/readings.json":
                 return done({"unreads": [{"id": i} for i in range(self.unread)], "reads": []})
-            if "/card_tables/" in path:
-                return done(copy.deepcopy(self.tables[path.split("/")[-1].split(".")[0]]))
         raise AssertionError(f"unexpected call {args}")
 
     def writes(self):
@@ -259,10 +263,10 @@ class SetupTest(Base):
         self.assertIn("private browser window", self.text())
 
     def test_too_old_cli_stops_naming_the_minimum(self):
-        self.stub.version = "0.11.0"
+        self.stub.version = "0.35.0"
         with self.assertRaises(setup_home.Stop) as e:
             self.setup(project=PROJECT)
-        self.assertIn("version 0.11.0; basecamp-mate needs 0.12.0 or newer", str(e.exception))
+        self.assertIn("version 0.35.0; basecamp-mate needs 0.36.0 or newer", str(e.exception))
         self.assertIn(setup_home.INSTALL_CLI, str(e.exception))
 
     def test_not_a_home(self):
@@ -470,12 +474,12 @@ class DoctorTest(Base):
 
     def test_too_old_cli(self):
         self.healthy()
-        self.stub.version = "0.11.9"
+        self.stub.version = "0.35.9"
         self.assertEqual(self.doctor(self.home), 1)
-        self.assertIn("is version 0.11.9; basecamp-mate needs 0.12.0 or newer", self.text())
-        self.stub.version = "0.13.2"
+        self.assertIn("is version 0.35.9; basecamp-mate needs 0.36.0 or newer", self.text())
+        self.stub.version = "0.37.2"
         self.assertEqual(self.doctor(self.home), 0, self.text())
-        self.assertIn("Basecamp command-line tool 0.13.2", self.text())
+        self.assertIn("Basecamp command-line tool 0.37.2", self.text())
 
     def test_nothing_set_up(self):
         self.assertEqual(self.doctor(self.home), 1)

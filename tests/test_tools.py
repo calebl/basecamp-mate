@@ -40,14 +40,14 @@ class TodoStub(Stub):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
-            mine = (core[:2] in (["todos", "create"], ["todos", "complete"], ["subtasks", "create"], ["subtasks", "complete"], ["subtasks", "show"], ["subtasks", "list"], ["comments", "create"], ["messages", "create"])
-                    or (core[:2] == ["api", "get"] and "/todos/" in core[2]))
+            mine = core[:2] in (["todos", "create"], ["todos", "complete"], ["todos", "show"], ["subtasks", "create"], ["subtasks", "complete"],
+                                ["subtasks", "show"], ["subtasks", "list"], ["comments", "create"], ["messages", "create"])
             if core[:2] == ["cards", "create"]:
                 out = super().__call__(cmd, **kw)
                 cid = json.loads(out.stdout)["data"]["id"]
                 self.card_records[str(cid)] = {"id": cid, "title": core[2], "completed": False}
                 return out
-            card = core[2].rsplit("/", 1)[1][:-5] if core[:2] == ["api", "get"] and "/card_tables/cards/" in core[2] else None
+            card = core[2] if core[:2] == ["cards", "show"] else None
             if card in self.card_records or (core[:2] == ["cards", "done"] and core[2] in self.card_records):
                 self.calls.append(core)
                 if card is None:
@@ -88,7 +88,7 @@ class TodoStub(Stub):
         if core[:2] == ["todos", "complete"]:
             self.todo_records[core[2]]["completed"] = True
             return {"ok": True, "data": None}
-        tid = core[2].split("/")[-1].split(".")[0]
+        tid = core[2]  # `todos show <id>`
         return {"ok": True, "data": dict(self.todo_records.get(tid, {"id": int(tid), "content": "Old one"}),
                                          app_url=f"https://x/todos/{tid}", created_at="t0")}
 
@@ -456,8 +456,7 @@ class TodoBoosts(ToolBase):
         self.c = str(self.tid)
 
     def boost_reads(self):
-        return [c[2].split("/")[4] for c in self.stub.calls if c[:2] == ["api", "get"] and c[2].endswith("/boosts.json")
-                and c[2] != "/my/boosts.json"]
+        return [c[2] for c in self.stub.calls if c[:2] == ["boost", "list"]]
 
     def test_owner_boost_on_the_todo_recorded_once(self):
         self.stub.boosts[self.c] = [boost(70, content="<div>yes</div>"), boost(71, who=ACTING)]
@@ -511,8 +510,9 @@ class ZoneStub(TodoStub):
         self.zone, self.fail = zone, fail
 
     def __call__(self, cmd, **kw):
-        if cmd[0] == "basecamp" and "/people/" in " ".join(cmd):
-            self.calls.append(cmd[3:-3])
+        core = cmd[3:-3][2:] if cmd[3:4] == ["-P"] else cmd[3:-3]
+        if cmd[0] == "basecamp" and core[:2] == ["people", "show"] and core[2] != "me":
+            self.calls.append(core)
             if self.fail:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
             return SimpleNamespace(stdout=json.dumps({"ok": True, "data": {"id": CAPTAIN, "time_zone": self.zone}}),
@@ -522,7 +522,7 @@ class ZoneStub(TodoStub):
 
 class TimeZone(ToolBase):
     def people_calls(self):
-        return [c for c in self.stub.calls if "/people/" in " ".join(c)]
+        return [c for c in self.stub.calls if c[:2] == ["people", "show"] and c[2] != "me"]
 
     def test_record_times_are_also_written_in_the_captains_basecamp_zone(self):
         self.stub = ZoneStub()
@@ -867,7 +867,7 @@ class ReplyBoost(ToolBase):
                 self.stub = TodoStub()
                 name, _ = self.recorded(kind)
                 self.assertFalse(self.sync(dry=True).reply(70, boost="Yes"))
-                self.assertEqual([c for c in self.stub.calls if c[:2] != ["api", "get"]], [])
+                self.assertEqual([c for c in self.stub.calls if c[:2] not in self.stub.READS], [])
                 self.assertEqual(self.replied(name), [None])
 
     def test_cli_boost_or_body_file(self):
@@ -916,7 +916,7 @@ class Layers(unittest.TestCase):
             b.stub.comments = {"501": [comment(9)]}
             b.sync().main([item("a", hold="q", hold_kind="captain")])
             kinds = {tuple(c[:2]) for c in b.stub.calls}
-            self.assertEqual(kinds, {("cards", "create"), ("comments", "list"), ("api", "get")})
+            self.assertEqual(kinds, {("cards", "create"), ("comments", "list"), ("boost", "list")})
         finally:
             b.tearDown()
 

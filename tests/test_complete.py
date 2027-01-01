@@ -89,7 +89,7 @@ class TrackedElsewhere(Base):
         self.assertEqual(self.made("comments create"), [])
         self.assertEqual(self.made("todos complete"), [["todos", "complete", str(TODO)]])
         self.assertEqual(self.stub.profiles[-1], "agent")
-        reads = [i for i, c in enumerate(self.stub.calls) if c == ["api", "get", f"/buckets/{BUCKET}/todos/{TODO}.json"]]
+        reads = [i for i, c in enumerate(self.stub.calls) if c == ["todos", "show", str(TODO)]]
         self.assertGreater(reads[-1], self.stub.calls.index(["todos", "complete", str(TODO)]))  # read back after
         self.assertTrue(self.stub.todo_records[str(TODO)]["completed"])
         self.assertIn("completed", self.state("todos.json")["merge"])
@@ -264,7 +264,7 @@ class TodoCompleteReadBack(Base):
         self.side("todos.json", {"request-42": {"todo": 42, "request": CAPTAIN}})
         self.assertEqual(self.cli("todo", "complete", "--todo", "request-42")[0], 0, self.log())
         write = self.stub.calls.index(["todos", "complete", "42"])
-        reads = [c for c in self.stub.calls[:write] if c[:2] == ["api", "get"] and c[2].endswith("/todos/42.json")]
+        reads = [c for c in self.stub.calls[:write] if c == ["todos", "show", "42"]]
         self.assertEqual(len(reads), 1)
 
     def test_a_decision_with_no_step_of_its_own_fails_non_zero(self):
@@ -521,7 +521,7 @@ class ReplyReadBack(Base):
             if "delete" in cmd:
                 shown["boosts"], shown["left"] = list(self.stub.boosts["1"]), stale
                 return real(cmd, **kw)
-            if "get" in cmd and any(str(a).endswith("/recordings/1/boosts.json") for a in cmd) and shown["left"]:
+            if "boost" in cmd and "list" in cmd and "1" in cmd and shown["left"]:
                 shown["left"] -= 1
                 return SimpleNamespace(stdout=json.dumps({"ok": True, "data": shown["boosts"]}), stderr="", returncode=0)
             return real(cmd, **kw)

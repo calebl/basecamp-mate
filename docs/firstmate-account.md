@@ -13,12 +13,12 @@ Run the sync as its own Basecamp user instead of the owner's. Ids below are plac
    Open the printed link in the private window and approve it.
 4. **Verify it is the firstmate user, not you:**
    ```sh
-   basecamp api get /my/profile.json -P firstmate -a 1111111
+   basecamp people show me -P firstmate -a 1111111
    ```
    If it shows you, run `basecamp auth logout -P firstmate` and repeat from step 2.
    Confirm project access:
    ```sh
-   basecamp api get /projects/22222222.json -P firstmate -a 1111111
+   basecamp projects show 22222222 -P firstmate -a 1111111
    ```
 5. **Token lifetime.** This login's token lasts about an hour. `basecamp auth refresh -P firstmate`
    renews it unattended, and `run.sh` does that when it is within 15 minutes of expiry

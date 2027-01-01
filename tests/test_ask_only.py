@@ -2,7 +2,7 @@
 before the agent posts there, so Basecamp sends them that post no notification (`ask_only`, the `quiet` command).
 
 Source: the task's brief. The subscription answers have the shape the basecamp CLI returns for
-`api get /recordings/<id>/subscription.json` (count, subscribed, subscribers with id and name); the basecamp CLI is
+`subscriptions show <id>` (count, subscribed, subscribers with id and name); the basecamp CLI is
 stubbed and nothing touches the network.
 """
 import io, json, os, sys, unittest
@@ -40,7 +40,7 @@ class AskStub(AssignStub):
     def __init__(self):
         super().__init__()
         self.followers = {DOC: [ERICA, MSD, DANA, PRIYA, GILFOYLE, ACTING]}  # recording id -> follower ids
-        self.broken = {}  # a path, or a (verb, path), -> the error the CLI answers with
+        self.broken = {}  # ("get", recording) or ("put", recording) -> the error the CLI answers with
         self.log = []  # ("put", recording, ids), ("comment", recording), ("subtask", recording) in order
 
     def said(self, data, ok=True):
@@ -51,28 +51,26 @@ class AskStub(AssignStub):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
-            if core[:2] in (["api", "get"], ["api", "put"]):
-                path = core[2]
-                if (core[1], path) in self.broken or path in self.broken:
-                    self.calls.append(core)
-                    return self.said(self.broken.get((core[1], path)) or self.broken[path], ok=False)
-                m = path.split("/")
-                if len(m) == 4 and m[1] == "recordings" and m[3] == "subscription.json" and core[1] == "get":
-                    self.calls.append(core)
-                    ids = self.followers.get(int(m[2]), [])
-                    return self.said({"count": len(ids), "subscribed": ACTING in ids,
-                                        "subscribers": [person(p) for p in ids]})
-                if len(m) == 4 and m[1] == "recordings" and m[3] == "subscription.json" and core[1] == "put":
-                    self.calls.append(core)
-                    gone = json.loads(core[4])["unsubscriptions"]
-                    rid = int(m[2])
-                    self.followers[rid] = [p for p in self.followers.get(rid, []) if p not in gone]
-                    self.log.append(("put", rid, gone))
-                    return self.said({"count": len(self.followers[rid]), "subscribed": False, "subscribers": []})
-                if len(m) == 3 and m[1] == "recordings" and m[2].endswith(".json"):
-                    self.calls.append(core)
-                    rid = int(m[2][:-5])
-                    return self.said(dict(self.recordings[rid], id=rid, bucket={"id": 22222222, "type": "Project"}))
+            if core[:2] == ["subscriptions", "show"]:
+                self.calls.append(core)
+                if ("get", int(core[2])) in self.broken:
+                    return self.said(self.broken[("get", int(core[2]))], ok=False)
+                ids = self.followers.get(int(core[2]), [])
+                return self.said({"count": len(ids), "subscribed": ACTING in ids, "subscribers": [person(p) for p in ids]})
+            if core[:2] == ["api", "put"]:
+                m = core[2].split("/")  # /recordings/<id>/subscription.json
+                self.calls.append(core)
+                if ("put", int(m[2])) in self.broken:
+                    return self.said(self.broken[("put", int(m[2]))], ok=False)
+                gone = json.loads(core[4])["unsubscriptions"]
+                rid = int(m[2])
+                self.followers[rid] = [p for p in self.followers.get(rid, []) if p not in gone]
+                self.log.append(("put", rid, gone))
+                return self.said({"count": len(self.followers[rid]), "subscribed": False, "subscribers": []})
+            if core[:1] == ["show"]:
+                self.calls.append(core)
+                rid = int(core[1])
+                return self.said(dict(self.recordings[rid], id=rid, bucket={"id": 22222222, "type": "Project"}))
             if core[:2] == ["comments", "create"]:
                 self.log.append(("comment", int(core[2])))
             if core[:2] == ["subtasks", "create"]:
@@ -227,7 +225,8 @@ class Unchanged(AskBase):
         self.stub.calls.clear()
         self.sync().todo_comment("importer", "Merged.")
         self.assertEqual(self.stub.log, [("comment", CARD)])
-        self.assertEqual([c for c in self.stub.calls if c[0] == "api" and "/recordings/" in c[2]], [])
+        self.assertEqual([c for c in self.stub.calls if c[:2] == ["subscriptions", "show"] or c[:1] == ["show"]
+                          or c[:2] == ["api", "put"]], [])
 
     def test_a_message_is_left_alone(self):
         self.stub.recordings[CARD]["type"] = "Message"
@@ -236,14 +235,14 @@ class Unchanged(AskBase):
         self.assertEqual(self.stub.puts(), [])
 
     def test_the_post_still_goes_out_when_the_document_cannot_be_read(self):
-        self.stub.broken[f"/recordings/{DOC}/subscription.json"] = "boom"
+        self.stub.broken[("get", DOC)] = "boom"
         self.track()
         self.assertTrue(self.sync().todo_comment("importer", "Merged."))
         self.assertEqual(self.stub.log, [("comment", CARD)])
 
     def test_the_post_still_goes_out_when_the_removal_fails(self):
         self.track()
-        self.stub.broken[("put", f"/recordings/{CARD}/subscription.json")] = "boom"
+        self.stub.broken[("put", CARD)] = "boom"
         self.assertTrue(self.sync().todo_comment("importer", "Merged."))
         put = [c for c in self.stub.calls if c[:2] == ["api", "put"]]
         self.assertEqual([json.loads(c[4]) for c in put], [{"unsubscriptions": [ERICA, MSD, DANA]}])
@@ -302,7 +301,7 @@ class QuietCommand(AskBase):
         self.assertIn('no "ask_only" in the config', out)
 
     def test_a_failure_exits_zero_so_the_post_is_not_held(self):
-        self.stub.broken[f"/recordings/{CARD}/subscription.json"] = "boom"
+        self.stub.broken[("get", CARD)] = "boom"
         code, out = self.quiet("--on", str(CARD))
         self.assertEqual((code, self.stub.puts()), (0, []))
         self.assertIn("followers were not changed", out)

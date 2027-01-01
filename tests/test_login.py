@@ -26,17 +26,17 @@ def load(path, default=None):
 
 class Home:
     """The parts of Tools the guard uses: the config (with its "agent"), state files beside it, the log, and
-    /my/profile.json, which reads back `me` (the person signed in; None: the read fails)."""
+    `people show me`, which reads back `me` (the person signed in; None: the read fails)."""
 
     def __init__(self, d, profile="firstmate", agent=AGENT_ID):
         self.dir, self.cfg, self.lines = d, {"profile": profile} if profile else {}, []
         self.agent_id, self.me, self.reads = agent, agent, 0
 
     def bc(self, *args, tries=3):
-        assert args == ("api", "get", "/my/profile.json"), args
+        assert args == ("people", "show", "me"), args
         self.reads += 1
         if self.me is None:
-            raise RuntimeError("basecamp api get: Not authenticated")
+            raise RuntimeError("basecamp people show me: Not authenticated")
         return {"id": self.me}
 
     def path(self, name):

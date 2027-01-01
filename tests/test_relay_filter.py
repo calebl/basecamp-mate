@@ -336,7 +336,7 @@ class Boosts(Base):
         self.stub.boosts[str(mine)] = [boost(90, content=THUMBS)]
         self.stub.my_boosts.append(dict(my_boost(90, mine, "Comment", parent={"id": 4, "type": "Document"}, content=THUMBS),
                                         created_at="2025-12-31T23:59:00Z"))
-        self.stub.fail = {f"/recordings/{mine}/boosts.json"}
+        self.stub.fail = {f"boost list {mine}"}
         self.comment_later(2001, 1, content="<p>later</p>")
         self.assertIn("awaiting", self.threads()[f"{PROJECT}:4"])
         self.stub.fail = set()
@@ -352,7 +352,7 @@ class Boosts(Base):
         self.stub.boosts[str(mine)] = [boost(90, content=THUMBS)]
         self.stub.my_boosts.append(dict(my_boost(90, mine, "Comment", parent={"id": 4, "type": "Document"}, content=THUMBS),
                                         created_at="2000-01-01T00:00:00Z"))
-        self.stub.fail = {f"/recordings/{mine}/boosts.json"}
+        self.stub.fail = {f"boost list {mine}"}
         self.comment_later(2001, 1, content="<p>unrelated</p>", at=tools.now_iso())
         self.assertEqual([r["kind"] for r in self.pending()], ["mention"])
         self.assertIn("awaiting", self.threads()[f"{PROJECT}:4"])
@@ -468,7 +468,7 @@ class OwnThreads(Base):
     def test_whose_thread_it_is_is_read_once_per_run_and_a_failed_read_retries(self):
         self.stub.recordings[4] = {"id": 4, "creator": {"id": ACTING}}
         self.stub.comments["4"] = [doc(9), doc(10)]
-        self.stub.fail = {"/recordings/4.json"}
+        self.stub.fail = {"show 4 --no-comments"}
         self.notify(note(10, thread=4, anchor=9, path="documents"))
         self.poll()
         self.assertEqual((self.pending(), self.stub.marked), ([], []))
@@ -477,7 +477,7 @@ class OwnThreads(Base):
         self.stub.calls.clear()
         self.poll()
         self.assertEqual([r["comment"] for r in self.pending()], [9, 10])
-        self.assertEqual(self.stub.gets().count(f"/buckets/{PROJECT}/recordings/4.json"), 1)
+        self.assertEqual(self.stub.gets().count("show 4 --no-comments"), 1)
 
     def test_a_failed_read_of_whose_thread_it_is_records_nothing_so_a_retry_duplicates_nothing(self):
         """Regression: two mentions were recorded (the first flushed by the second) before a plain comment's lookup failed
@@ -485,7 +485,7 @@ class OwnThreads(Base):
         self.stub.recordings[4] = {"id": 4, "creator": {"id": CAPTAIN}}
         at = f'<p><bc-attachment sgid="sgid-{ACTING}"></bc-attachment> look</p>'
         self.stub.comments["4"] = [doc(9, content=at), doc(10, content=at), doc(11)]
-        self.stub.fail = {"/recordings/4.json"}
+        self.stub.fail = {"show 4 --no-comments"}
         self.notify(note(10, thread=4, anchor=9, path="documents"))
         self.poll()
         self.assertEqual(self.pending(), [])

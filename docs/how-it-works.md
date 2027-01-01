@@ -12,6 +12,19 @@ Basecamp with it as its own login (`BASECAMP_PROFILE=<profile> basecamp-axi ...`
 record is not enough, while every write still goes through the `basecamp-mate` commands.
 `setup` and `doctor` say whether it is installed; nothing requires it.
 
+Every read goes through one wrapper ([`basecamp_cli.py`](../basecamp_cli.py)) that runs a
+named CLI command (`people show me`, `todos show`, `cards columns`, `boost list`, `events`,
+`checkins answers`, `chat messages`, `assignments list` and so on, not a hand-built
+`basecamp api get <path>`) and keeps what the CLI says as its answer: a retryable failure is
+tried again, a list the CLI reports as cut short is a failure, anything but a clean `ok` is an
+error, and a `not_found` is about the one to-do, card or step that was read. A list the sync
+needs whole is read with `--all`. Some reads stay raw because the named command would change
+what they read: `/my/readings.json` (the CLI re-encodes its `unread_at` from `.100Z` to `.1Z`, and
+the notification cursors compare that text) and `/my/boosts.json` (no CLI command), plus three
+in `init` and `setup`: the project's people, read to find the captain and to order the choices
+(`people list` leaves out `owner`), and the account's people a page at a time, read to tell a team
+account from a personal one (`people list` leaves out `company`).
+
 ## Two layers: tools and behaviors
 
 **Tools** ([`tools.py`](../tools.py)) are small, explicit, single-purpose operations with no

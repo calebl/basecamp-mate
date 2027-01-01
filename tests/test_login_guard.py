@@ -1,5 +1,5 @@
 """Tests for the login guard: a timer run, backup, timesheet post or watch signed in as anyone but the agent ("agent" in
-the config), or with no "agent", reads only /my/profile.json, writes no state and logs a FAILED line; init records the
+the config), or with no "agent", reads only `people show me`, writes no state and logs a FAILED line; init records the
 agent and refuses a re-run signed in as someone else.
 
 The basecamp CLI is stubbed; nothing touches the network.
@@ -19,7 +19,7 @@ OTHER = 50519852  # an operator, signed in by mistake
 
 
 class GuardStub(TodoStub):
-    """Adds the acting person's name to /my/profile.json, a failing profile read on demand, and a sign-in that changes to
+    """Adds the acting person's name to `people show me`, a failing profile read on demand, and a sign-in that changes to
     `then` once `reads` more profile reads are done."""
 
     def __init__(self):
@@ -28,7 +28,7 @@ class GuardStub(TodoStub):
 
     def __call__(self, cmd, **kw):
         out = super().__call__(cmd, **kw)
-        if self.calls and self.calls[-1][:3] == ["api", "get", "/my/profile.json"]:
+        if self.calls and self.calls[-1][:3] == ["people", "show", "me"]:
             if self.profile_fails == "timeout":
                 raise subprocess.TimeoutExpired(cmd, 120)
             if self.profile_fails:
@@ -96,7 +96,7 @@ class TimerRun(Base):
         self.stub.calls.clear()
         self.stub.me = OTHER
         self.assertEqual(self.run_timer(), 1)
-        self.assertEqual(self.stub.calls, [["api", "get", "/my/profile.json"]])
+        self.assertEqual(self.stub.calls, [["people", "show", "me"]])
         self.assertEqual(self.snapshot(), before)
         [failed] = self.failed()
         self.assertIn(f"wrong login: the sign-in agent is Jay Park ({OTHER}), not the agent ({ACTING})", failed)
@@ -111,7 +111,7 @@ class TimerRun(Base):
     def test_a_sign_in_that_changes_while_the_run_waits_for_the_lock_writes_nothing(self):
         self.stub.then = OTHER
         self.assertEqual(self.run_timer(), 1)
-        self.assertEqual(self.stub.calls, [["api", "get", "/my/profile.json"]] * 2)
+        self.assertEqual(self.stub.calls, [["people", "show", "me"]] * 2)
         self.assertEqual(sorted(os.listdir(self.cfgdir)), ["config.json", "sync.lock", "sync.log"])
         self.assertFalse(os.path.exists(os.environ["BASECAMP_MATE_RUNS"]))
         [failed] = self.failed()
@@ -120,7 +120,7 @@ class TimerRun(Base):
     def test_a_sign_in_that_changes_while_the_run_waits_to_claim_writes_no_claim(self):
         self.stub.then, self.stub.reads = OTHER, 2
         self.assertEqual(self.run_timer(), 1)
-        self.assertEqual(self.stub.calls, [["api", "get", "/my/profile.json"]] * 3)
+        self.assertEqual(self.stub.calls, [["people", "show", "me"]] * 3)
         self.assertEqual(sync.runs.Registry().claims(), [])
         self.assertFalse(os.path.exists(os.path.join(self.cfgdir, "timer.json")))
         [failed] = self.failed()
@@ -261,7 +261,7 @@ class FeedCommands(Base):
             self.stub.calls.clear()
             before = self.snapshot()
             self.assertEqual(self.run_timer(*cmd), 1, cmd)
-            self.assertEqual(self.stub.calls, [["api", "get", "/my/profile.json"]], cmd)
+            self.assertEqual(self.stub.calls, [["people", "show", "me"]], cmd)
             self.assertEqual(self.snapshot(), before, cmd)
         self.assertEqual(len(self.failed()), 1)  # the same cause, logged once
 
@@ -302,7 +302,7 @@ class PostingCommands(Base):
             self.stub.calls.clear()
             before = self.snapshot()
             self.assertEqual(self.run_timer(*cmd), 1, cmd)
-            self.assertEqual(self.stub.calls, [["api", "get", "/my/profile.json"]], cmd)
+            self.assertEqual(self.stub.calls, [["people", "show", "me"]], cmd)
             self.assertEqual(self.snapshot(), before, cmd)
         [failed] = self.failed()
         self.assertIn(f"wrong login: the sign-in agent is Jay Park ({OTHER})", failed)
@@ -349,7 +349,7 @@ class Init(unittest.TestCase):
 
         def runner(cmd, **kw):
             out = inner(cmd, **kw)
-            if cmd[5:8] == ["api", "get", "/my/profile.json"]:
+            if cmd[5:8] == ["people", "show", "me"]:
                 return type(out)(stdout=json.dumps({"ok": True, "data": {"id": pid, "name": "Jay Park"}}), stderr="",
                                  returncode=0)
             return out

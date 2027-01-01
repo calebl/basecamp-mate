@@ -64,17 +64,17 @@ class Stub:
     def answer(self, args):
         if args == ["auth", "status"]:
             return self.ok({"authenticated": self.signed_in, "expired": False})
-        if args[:2] == ["api", "get"]:
-            path = args[2]
-            if path == "/my/profile.json":
-                return self.ok({"id": self.agent, "name": "Firstmate"})
-            if path == f"/projects/{PROJECT}.json":
-                return self.ok({"id": PROJECT, "dock": self.dock})
-            if path.startswith(f"/buckets/{PROJECT}/card_tables/"):
-                t = self.tables.get(path.split("/")[-1].split(".")[0])
-                return self.ok(t) if t else self.no("not found")
-            if path == f"/buckets/{PROJECT}/vaults/4242.json":
-                return self.ok({"title": "Backups"})
+        if args == ["people", "show", "me"]:
+            return self.ok({"id": self.agent, "name": "Firstmate"})
+        if args == ["projects", "show", str(PROJECT)]:
+            return self.ok({"id": PROJECT, "dock": self.dock})
+        if args[:2] == ["cards", "columns"]:
+            assert args[-2:] == ["-p", str(PROJECT)], args
+            t = self.tables.get(args[args.index("--card-table") + 1])
+            return self.ok(t["lists"]) if t else self.no("not found")
+        if args == ["vaults", "show", "4242", "-p", str(PROJECT)]:
+            return self.ok({"title": "Backups"})
+        if args[:2] == ["vaults", "show"]:
             return self.no("not found")
         if args[:3] == ["cards", "column", "create"]:
             self.created = args
@@ -89,7 +89,8 @@ class Stub:
         raise AssertionError(f"unexpected call {args}")
 
     def writes(self):
-        return [a for a in self.calls if a[:2] not in (["api", "get"], ["auth", "status"], ["uploads", "list"])]
+        return [a for a in self.calls if a[:2] not in (["people", "show"], ["projects", "show"], ["cards", "columns"], ["vaults", "show"],
+                                                       ["auth", "status"], ["uploads", "list"])]
 
 
 class RestoreBase(unittest.TestCase):

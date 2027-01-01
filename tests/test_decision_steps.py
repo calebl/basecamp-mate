@@ -29,9 +29,9 @@ class StepStub(AssignStub):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
-            if core[:2] == ["api", "get"] and core[2].endswith("/events.json"):
+            if core[:1] == ["events"]:
                 self.calls.append(core)
-                data = self.events.get(int(core[2].split("/")[4]), [])
+                data = self.events.get(int(core[1]), [])
                 return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
         return super().__call__(cmd, **kw)
 
