@@ -184,7 +184,7 @@ class Doctor:
         return bc
 
     def project(self, bc, cfg):
-        out = bc.call("projects", "show", str(cfg["project"]))
+        out = bc.call("projects", "show", str(cfg["project"]), "--all")
         if not out.get("ok"):
             if out.get("code") == "timeout":
                 self.bad("Basecamp did not answer in 30 seconds.", "Fix: check the internet connection and try again.")

@@ -128,7 +128,7 @@ class Tools:
         self.dir = os.path.dirname(self.config_path)
         self.held = set()
         self._catch_up = False  # catch_up_since's answer once known (None: no catch-up)
-        self.notices = set()  # notices on a `comments list` that are not a truncation, each logged once
+        self.notices = set()  # notices from any command that are not a truncation, each logged once
         # Projects of watched chats (`sync.py watch`) another live home on this login reads as its project, set by
         # Sync.claim each run: those chats are skipped, so that home reads them alone.
         self.watch_held = set()
@@ -311,7 +311,7 @@ class Tools:
             name = self.timezone
             if name is None:
                 try:
-                    name = (self.bc("people", "show", str(self.captain)) or {}).get("time_zone")
+                    name = (self.bc("show", "people", str(self.captain)) or {}).get("time_zone")
                 except Exception as e:
                     self.errors -= isinstance(e, BasecampError)  # a missing zone is no failed reader
                     self.log(f"time zone: could not read person {self.captain}, using UTC: {type(e).__name__}: {e}")
@@ -1251,7 +1251,7 @@ class Tools:
         if company is None and pid not in self._company_read:
             self._company_read.add(pid)
             try:
-                company = ((self.bc("people", "show", str(pid)) or {}).get("company") or {}).get("id")
+                company = ((self.bc("show", "people", str(pid)) or {}).get("company") or {}).get("id")
             except RuntimeError as e:
                 self.log(f"participants: person {pid}'s company could not be read, using the last one known: {e}")
         if company is not None and self._companies.get(str(pid)) != company:
@@ -1370,7 +1370,7 @@ class Tools:
                 for q in questions:
                     if not q.get("answers_count"):
                         continue
-                    answers = self.bc("checkins", "answers", str(q["id"]), "--all") or []
+                    answers = self.bc("checkins", "answers", str(q["id"]), "--by", "me", "--all") or []
                     mine = [a for a in answers if (a.get("creator") or {}).get("id") == me
                             and (a.get("group_on") or (a.get("created_at") or "")[:10]) >= since]
                     rec = state.setdefault(str(q["id"]), {})
@@ -1402,7 +1402,7 @@ class Tools:
             if only is not None:
                 msgs = [self.bc("messages", "show", str(only)) or {}]
             else:
-                msgs = self.bc("messages", "list", "--message-board", str(board), "--all") or []
+                msgs = self.bc("messages", "list", "--message-board", str(board), "--limit", "100") or []
         except RuntimeError as e:
             self.log(f"messages {only or board}: {e}")
             return
@@ -1455,7 +1455,7 @@ class Tools:
         """True when `me` already answered question `qid` for `date` in Basecamp."""
         if me is None:
             return False
-        answers = self.bc("checkins", "answers", str(qid), "--all") or []
+        answers = self.bc("checkins", "answers", str(qid), "--by", "me", "--all") or []
         return any((a.get("creator") or {}).get("id") == me and (a.get("group_on") or (a.get("created_at") or "")[:10]) == date
                    for a in answers)
 
@@ -3038,7 +3038,7 @@ class Tools:
 
     def owner_mention(self):
         """The owner's mention attachment, from their person record's sgid."""
-        me = self.bc("people", "show", str(self.captain)) or {}
+        me = self.bc("show", "people", str(self.captain)) or {}
         if not me.get("attachable_sgid"):
             raise RuntimeError(f"person {self.captain} has no attachable_sgid")
         return f'<bc-attachment sgid="{html.escape(me["attachable_sgid"])}" content-type="application/vnd.basecamp.mention"></bc-attachment>'
@@ -4004,7 +4004,7 @@ class Tools:
         def name(pid):
             if pid not in names:
                 try:
-                    names[pid] = (self.bc("people", "show", str(pid)) or {}).get("name") or f"person {pid}"
+                    names[pid] = (self.bc("show", "people", str(pid)) or {}).get("name") or f"person {pid}"
                 except RuntimeError:
                     names[pid] = f"person {pid}"
             return f"{names[pid]} ({pid})"

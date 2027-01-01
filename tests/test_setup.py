@@ -101,8 +101,9 @@ class Stub:
             t = self.tables[args[args.index("--card-table") + 1]]
             t["lists"].append({"id": self.next_id, "title": args[3], "type": "Kanban::Column"})
             return done({"id": self.next_id})
-        if args == ["projects", "show", PROJECT]:
-            return done({"id": int(PROJECT), "name": "HQ", "dock": copy.deepcopy(self.dock)})
+        if args[:3] == ["projects", "show", PROJECT]:  # like the CLI: a turned-off tool is left out unless --all
+            dock = [d for d in copy.deepcopy(self.dock) if "--all" in args or d.get("enabled", True)]
+            return done({"id": int(PROJECT), "name": "HQ", "dock": dock})
         if args[:3] == ["people", "list", "--all"]:  # the account's (or, with -p, the project's) people, as the CLI's slim list
             return done([{k: v for k, v in p.items() if k in SLIM} for p in self.people])
         if args == ["people", "show", "me"]:

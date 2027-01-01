@@ -16,7 +16,7 @@ Every read goes through one wrapper ([`basecamp_cli.py`](../basecamp_cli.py)) th
 named CLI command (`people show me`, `todos show`, `cards columns`, `boost list`, `events`,
 `checkins answers`, `chat messages`, `assignments list` and so on, not a hand-built
 `basecamp api get <path>`) and keeps what the CLI says as its answer: a retryable failure is
-tried again, a list the CLI reports as cut short is a failure, anything but a clean `ok` is an
+tried again, a `--all` list the CLI reports as cut short is a failure, anything but a clean `ok` is an
 error, and a `not_found` is about the one to-do, card or step that was read. A list the sync
 needs whole is read with `--all`. Some reads stay raw because the named command would change
 what they read: `/my/readings.json` (the CLI re-encodes its `unread_at` from `.100Z` to `.1Z`, and

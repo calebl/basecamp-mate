@@ -42,7 +42,7 @@ class Argv(unittest.TestCase):
         self.assertEqual(run.cmds[0][-3:], ["-p", "33", "--json"])
         self.assertEqual(run.cmds[1], ["basecamp", "-a", "1", "-P", "agent", "people", "list", "--all", "--json"])
 
-    def test_the_credential_store_env_is_passed_only_when_given(self):
+    def test_the_given_credential_store_env_is_passed_to_the_run(self):
         seen = []
         Cli(lambda cmd, **kw: (seen.append(kw.get("env")), SimpleNamespace(stdout='{"ok": true}', stderr="", returncode=0))[1],
             "1", env={"BASECAMP_NO_KEYRING": "1"}).envelope("auth", "status")
@@ -93,9 +93,14 @@ class Failures(unittest.TestCase):
 class Notices(unittest.TestCase):
     def test_a_list_the_cli_cut_short_is_a_failure_not_a_shorter_list(self):
         run = Runner(ok([1, 2], notice="Showing 2 of 3 results (use --all for complete list)"))
-        out = Cli(run, "1").envelope("checkins", "answers", "5")
+        out = Cli(run, "1").envelope("checkins", "answers", "5", "--all")
         self.assertEqual((out["ok"], out["truncated"]), (False, True))
         self.assertIn("incomplete: Showing 2 of 3 results", out["error"])
+
+    def test_a_read_that_asks_for_only_the_newest_is_not_failed_for_being_cut_short(self):
+        run = Runner(ok([1, 2], notice="Showing 2 of 300 results (use --all for complete list)"))
+        out = Cli(run, "1").envelope("messages", "list", "--message-board", "9", "--limit", "100")
+        self.assertEqual((out["ok"], out["data"]), (True, [1, 2]))
 
     def test_any_other_notice_leaves_the_answer_a_success(self):
         out = Cli(Runner(ok([1], notice="3 comments hidden")), "1").envelope("comments", "list", "5", "--all")

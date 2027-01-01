@@ -511,7 +511,7 @@ class ZoneStub(TodoStub):
 
     def __call__(self, cmd, **kw):
         core = cmd[3:-3][2:] if cmd[3:4] == ["-P"] else cmd[3:-3]
-        if cmd[0] == "basecamp" and core[:2] == ["people", "show"] and core[2] != "me":
+        if cmd[0] == "basecamp" and core[:2] == ["show", "people"]:
             self.calls.append(core)
             if self.fail:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
@@ -522,7 +522,7 @@ class ZoneStub(TodoStub):
 
 class TimeZone(ToolBase):
     def people_calls(self):
-        return [c for c in self.stub.calls if c[:2] == ["people", "show"] and c[2] != "me"]
+        return [c for c in self.stub.calls if c[:2] == ["show", "people"]]
 
     def test_record_times_are_also_written_in_the_captains_basecamp_zone(self):
         self.stub = ZoneStub()

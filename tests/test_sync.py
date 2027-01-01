@@ -76,11 +76,12 @@ class Stub:
             self.marked.append(args[2:])
         elif args[:3] == ["people", "show", "me"]:
             data = {"id": self.me, "attachable_sgid": f"sgid-{self.me}"}
-        elif args[:2] == ["people", "show"]:
+        elif args[:2] == ["show", "people"]:
             data = {"id": int(args[2]), "attachable_sgid": "sgid-owner"}
         elif args[:2] == ["checkins", "questions"]:
             data = self.questions
         elif args[:2] == ["checkins", "answers"]:
+            assert args[3:] == ["--by", "me", "--all"], args  # only the acting user's answers, read whole
             data = self.answers.get(args[2], [])
         elif args[:3] == ["checkins", "answer", "create"]:
             data = {"id": 600 + len(self.calls)}
@@ -93,6 +94,7 @@ class Stub:
             data = {"id": 700 + len(self.calls), "creator": {"id": self.me}, "content": json.loads(args[4])["content"]}
             self.lines.setdefault(args[2].split("/")[4], []).append(data)
         elif args[:2] == ["messages", "list"]:  # the board's messages, kept in the boosts table by the tests that read them
+            assert args[-2:] == ["--limit", "100"], args  # the newest messages; a whole-board read would walk its history
             data = self.boosts.get(args[args.index("--message-board") + 1], [])
         elif args[:2] == ["boost", "list"]:
             data = self.boosts.get(args[2], [])
@@ -113,7 +115,7 @@ class Stub:
                 bs[:] = [b for b in bs if b["id"] != bid]
         return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
 
-    READS = (["comments", "list"], ["boost", "list"], ["messages", "list"], ["people", "show"], ["people", "list"], ["checkins", "questions"],
+    READS = (["comments", "list"], ["boost", "list"], ["messages", "list"], ["people", "show"], ["show", "people"], ["people", "list"], ["checkins", "questions"],
              ["checkins", "answers"], ["chat", "messages"], ["api", "get"])
 
     def verbs(self):

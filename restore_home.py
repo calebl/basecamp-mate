@@ -86,7 +86,7 @@ class Restore:
         elif (me.get("data") or {}).get("id") != cfg["agent"]:
             problems.append(f"{who} signs in as {(me.get('data') or {}).get('name')} ({(me.get('data') or {}).get('id')}), "
                             f"but the config's agent is {cfg['agent']}; {signin} as the agent")
-        out = bc.call("projects", "show", str(cfg["project"]))
+        out = bc.call("projects", "show", str(cfg["project"]), "--all")
         if not out.get("ok"):
             problems.append(f"{who} cannot open Basecamp project {cfg['project']}: {out.get('error')}")
             return problems, missing

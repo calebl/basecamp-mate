@@ -8,7 +8,7 @@ import re
 import subprocess
 import time
 
-# A list the CLI cut short says so in its "notice"; a reader that needs the whole list treats that as a failure.
+# A list the CLI cut short says so in its "notice"; a `--all` reader treats that as a failure.
 TRUNCATED = re.compile(r"Showing (\d+) of (\d+) results")
 
 
@@ -34,8 +34,9 @@ class Cli:
         """Run the CLI and return its envelope, always a dict with a boolean "ok". A failure the CLI marks retryable is
         run again, up to `tries` runs in all. Nothing fails silently: anything but `"ok": true` with exit status 0
         (an HTTP error, a usage error, empty or unreadable output, a timeout, a missing CLI, a non-zero exit) comes back
-        as {"ok": False, "error", "code"?, "exit"?}; so does a list the CLI reports as cut short (a "Showing <n> of <m>
+        as {"ok": False, "error", "code"?, "exit"?}; so does a `--all` list the CLI reports as cut short (a "Showing <n> of <m>
         results" notice), with "truncated": True, because a reader of a partial list would treat the rest as absent.
+        A read that asks for only the newest (`--limit`) is cut short on purpose and stays a success.
         Any other notice stays on a successful envelope for the caller to log."""
         cmd, tries = self.argv(args, project), tries or self.tries
         kw = {"input": input} if input is not None else {}
@@ -58,7 +59,7 @@ class Cli:
                 out = {"ok": False, "error": f"no JSON answer from the CLI: {said}" if said else "empty answer from the CLI"}
             elif out.get("ok") is True and code:
                 out = {"ok": False, "error": f"the CLI answered ok but exited {code}: {(r.stderr or '').strip()[:300]}"}
-            if out.get("ok") is True and TRUNCATED.search(str(out.get("notice") or "")):
+            if out.get("ok") is True and "--all" in args and TRUNCATED.search(str(out.get("notice") or "")):
                 return {"ok": False, "truncated": True, "error": f"incomplete: {out['notice']}"}
             if out.get("ok") is True:
                 return out

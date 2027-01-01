@@ -66,8 +66,9 @@ class Stub:
             return self.ok({"authenticated": self.signed_in, "expired": False})
         if args == ["people", "show", "me"]:
             return self.ok({"id": self.agent, "name": "Firstmate"})
-        if args == ["projects", "show", str(PROJECT)]:
-            return self.ok({"id": PROJECT, "dock": self.dock})
+        if args[:3] == ["projects", "show", str(PROJECT)]:  # like the CLI: a turned-off tool is left out unless --all
+            dock = self.dock if "--all" in args else [d for d in self.dock if d.get("enabled", True)]
+            return self.ok({"id": PROJECT, "dock": dock})
         if args[:2] == ["cards", "columns"]:
             assert args[-2:] == ["-p", str(PROJECT)], args
             t = self.tables.get(args[args.index("--card-table") + 1])
