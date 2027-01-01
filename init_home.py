@@ -82,6 +82,7 @@ The only Basecamp write is creating a missing regular column, and only with
 import argparse, hashlib, json, os, re, shutil, subprocess, sys
 from zoneinfo import ZoneInfo
 
+from basecamp_cli import Cli
 from behaviors import BUILT_IN_TYPES, COLUMNS, INFINITARY_AXI
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -384,21 +385,16 @@ class Init:
         self.out = out
         self.dir = os.path.join(self.home, "data", "basecamp-sync")
 
-    def bc(self, *args):
-        cmd = ["basecamp", "-a", self.account, "-P", self.login, *args, "--json"]
-        r = self.run(cmd, capture_output=True, text=True, timeout=120)
-        try:
-            out = json.loads(r.stdout)
-        except ValueError:
-            out = {"ok": False, "error": (r.stdout + r.stderr)[:300]}
-        if not out.get("ok"):
+    def bc(self, *args, project=None):
+        out = Cli(self.run, self.account, self.login, tries=1).envelope(*args, project=project)
+        if not out["ok"]:
             raise Refuse(f"basecamp {' '.join(args[:3])} as login {self.login}: {out.get('error')}")
         return out.get("data")
 
     def discover(self):
         """The config the project implies, plus the columns still to create: (config, [(board, column)])."""
         problems = []
-        proj = self.bc("api", "get", f"/projects/{self.project}.json") or {}
+        proj = self.bc("projects", "show", str(self.project)) or {}
         dock = [d for d in proj.get("dock", []) if d.get("enabled")]
         tables = {}
         for d in dock if self.cards else ():
@@ -444,9 +440,9 @@ class Init:
         for board, tid in sorted(tables.items()):
             if board not in included:
                 continue
-            t = self.bc("api", "get", f"/buckets/{self.project}/card_tables/{tid}.json") or {}
+            lists = self.bc("cards", "columns", "--card-table", tid, project=self.project) or []
             cols, by_type = {}, {}
-            for lst in t.get("lists", []):
+            for lst in lists:
                 cols.setdefault((lst.get("title") or "").strip(), []).append(str(lst["id"]))
                 by_type.setdefault(lst.get("type"), []).append(str(lst["id"]))
             entry = {"table": tid}
@@ -467,7 +463,7 @@ class Init:
                     what = f"no built-in {col!r} column" if built_in else f"no column named exactly {col!r}"
                     problems.append(f"card table {board!r} has {what}{hint}")
             cfg_tables[board] = entry
-        me = self.bc("api", "get", "/my/profile.json") or {}
+        me = self.bc("people", "show", "me") or {}
         acting = me.get("id")
         agent = self.agent_arg if self.agent_arg is not None else (self.existing() or {}).get("agent")
         if agent is not None and agent != acting:
@@ -477,6 +473,7 @@ class Init:
             self.notes.append('no "agent" in the config: the sync does nothing until it names the agent\'s person id; '
                               're-run with --agent <id>, or add "agent" to the existing config by hand when it has '
                               'settings init cannot reproduce (such as "listen": {"unmonitored": false})')
+        # Raw, not `people list -p`: that listing leaves out "owner", which names the captain when --captain is not given.
         people = self.bc("api", "get", f"/projects/{self.project}/people.json") or []
         captain = self.find_captain(people, acting, problems)
         listened = self.find_people(people, acting, problems)
@@ -648,6 +645,7 @@ class Init:
         found, page = None, 1
         try:
             while found is None and page <= 20:
+                # Raw, not `people list`: that listing leaves out each person's "company", which is what this reads.
                 batch = self.bc("api", "get", f"/people.json?page={page}") or []
                 if not batch:
                     break
@@ -735,16 +733,9 @@ class Init:
         return found
 
     def everyone(self):
-        """The account's people (/people.json, every page), read once; a failed read is refused."""
+        """The account's people (`people list --all`, every page), read once; a failed read is refused."""
         if self.account_people is None:
-            everyone, page = [], 1
-            while page <= 100:
-                batch = self.bc("api", "get", f"/people.json?page={page}") or []
-                if not batch:
-                    break
-                everyone += batch
-                page += 1
-            self.account_people = everyone
+            self.account_people = self.bc("people", "list", "--all") or []
         return self.account_people
 
     def environment(self, cfg):

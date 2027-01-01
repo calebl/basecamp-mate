@@ -272,7 +272,7 @@ class Login:
         if self.agent is None:
             return False
         try:
-            me = self.t.bc("api", "get", "/my/profile.json", tries=1) or {}
+            me = self.t.bc("people", "show", "me", tries=1) or {}
         except Exception:
             return False
         return isinstance(me, dict) and me.get("id") == self.agent

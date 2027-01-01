@@ -22,12 +22,13 @@ anything that needs a person (a sign-in, a project to pick) then refuses instead
 import argparse, json, os, re, shutil, subprocess, sys, time
 
 import init_home
+from basecamp_cli import Cli
 from init_home import Init, Refuse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NO_KEYRING = {"BASECAMP_NO_KEYRING": "1"}
 INSTALL_CLI = "curl -fsSL https://basecamp.com/install-cli | bash"
-MIN_BASECAMP = (0, 12, 0)  # the first CLI with `basecamp subtasks`, which decision to-dos use
+MIN_BASECAMP = (0, 36, 0)  # `@name` in a to-do description becomes a real mention (basecamp-cli #1124) and every read here is a named command
 
 # The yes/no questions, in the order asked: (answer key, question, default).
 QUESTIONS = (
@@ -79,22 +80,9 @@ class Basecamp:
     def __init__(self, runner, login=None, account=None):
         self.run, self.login, self.account = runner, login, account
 
-    def call(self, *args, timeout=30, account=True, login=True):
-        cmd = ["basecamp", *args]
-        if login and self.login:
-            cmd += ["-P", self.login]
-        if account and self.account:
-            cmd += ["-a", str(self.account)]
-        try:
-            r = self.run(cmd + ["--json"], capture_output=True, text=True, timeout=timeout, env=bc_env())
-        except subprocess.TimeoutExpired:
-            return {"ok": False, "code": "timeout", "error": f"no answer in {timeout} seconds"}
-        except FileNotFoundError:
-            return {"ok": False, "code": "missing", "error": "the basecamp command is not installed"}
-        try:
-            return json.loads(r.stdout)
-        except ValueError:
-            return {"ok": False, "error": (r.stdout + r.stderr).strip()[:300] or f"exit {r.returncode}"}
+    def call(self, *args, timeout=30, account=True, login=True, project=None):
+        cli = Cli(self.run, self.account if account else None, self.login if login else None, env=bc_env(), timeout=timeout, tries=1)
+        return cli.envelope(*args, project=project)
 
     def data(self, *args, **kw):
         out = self.call(*args, **kw)
@@ -333,7 +321,8 @@ class Setup:
         return account, next(p for p in projects if str(p["id"]) == pid)
 
     def pick_captain(self, project):
-        me = self.bc.data("api", "get", "/my/profile.json") or {}
+        me = self.bc.data("people", "show", "me") or {}
+        # Raw, not `people list -p`: that listing leaves out "owner", which puts the account owner first in the question.
         people = [p for p in self.bc.data("api", "get", f"/projects/{project}/people.json") or []
                   if p.get("id") != me.get("id") and not p.get("client")]
         if not people:
@@ -348,7 +337,7 @@ class Setup:
 
     def pick_agent(self):
         """The agent's person id, typed by the person setting up (or the "agent" answer): never taken from the login."""
-        me = self.bc.data("api", "get", "/my/profile.json") or {}
+        me = self.bc.data("people", "show", "me") or {}
         got = str(self.ask.text("agent", f"The login is signed in as {me.get('name')} ({me.get('id')}). If that is the "
                                          "agent, type its person id to confirm:") or "").strip()
         if not got.isdigit():
