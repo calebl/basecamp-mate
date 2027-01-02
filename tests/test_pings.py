@@ -2,7 +2,7 @@
 
 /my/readings.json and the Ping chats are stubbed; nothing touches the network.
 """
-import json, os, subprocess, sys, unittest
+import json, os, re, subprocess, sys, unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,11 +36,28 @@ class PingStub(NotifStub):
     def __init__(self):
         super().__init__()
         self.readings = {"reads": [], "unreads": []}
+        self.on = []  # (call, its -p project) for every basecamp call
+
+    def ping_chat(self, bucket):
+        """The chat of the Ping in `bucket` (a Ping's id is its bucket id), as /my/readings.json names it."""
+        for r in self.readings["unreads"] + self.readings["reads"]:
+            m = re.search(rf"/buckets/{bucket}/recordings/(\d+)/", r.get("subscription_url", ""))
+            if m:
+                return m.group(1)
+
+    def touched(self, bucket):
+        """Every call that read or wrote in Ping `bucket`: run on it (-p), or reading its messages."""
+        return [c for c, p in self.on if p == str(bucket) or c[:3] == ["pings", "messages", str(bucket)]]
 
     def __call__(self, cmd, **kw):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
+            self.on.append((core, cmd[-2]))
+            if core[:2] == ["pings", "messages"]:  # like the CLI: the newest 100 lines of the Ping's chat, oldest first
+                self.calls.append(core)
+                data = self.lines.get(self.ping_chat(core[2]), [])[-100:]
+                return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
             if core[:3] == ["api", "get", "/my/readings.json"]:
                 self.calls.append(core)
                 return SimpleNamespace(stdout=json.dumps({"ok": True, "data": self.readings}), stderr="", returncode=0)
@@ -116,15 +133,15 @@ class Reader(PingBase):
                                         reading(section="chats", kind="Chat::Transcript"),
                                         reading(section="inbox", kind="Reminder")], "unreads": []}
         self.poll()
-        self.assertFalse(any(f"/buckets/{OTHER_CIRCLE}/" in p for p in self.stub.paths()))
+        self.assertEqual(self.stub.touched(OTHER_CIRCLE), [])
 
     def test_reads_at_most_limit_pings_newest_first(self):
         self.cfg(pings={"limit": 1})
         self.stub.readings["reads"] = [reading(OTHER_CIRCLE, OTHER_CHAT, updated="2098-01-01T00:00:00Z")]
         self.stub.lines[str(OTHER_CHAT)] = []
         self.sync().read_pings(1)  # the repair sweep's read
-        self.assertEqual([p for p in self.stub.paths() if "/chats/" in p and "/77/" not in p],
-                         [f"/buckets/{CIRCLE}/chats/{CHAT}/lines.json"])
+        self.assertEqual([c for c in self.stub.calls if c[:1] == ["pings"]], [["pings", "messages", str(CIRCLE), "--limit", "100"]])
+        self.assertEqual(self.stub.touched(OTHER_CIRCLE), [])
 
     def test_owner_boost_on_a_ping_line_is_a_boost_record(self):
         mine = dict(ping_line(2, who=ACTING, content="Done."), boosts_count=0)
@@ -136,7 +153,7 @@ class Reader(PingBase):
         self.poll()
         [rec] = self.pending()
         self.assertEqual((rec["kind"], rec["surface"], rec["recording"], rec["chat"], rec["text"]), ("boost", "ping", 2, CHAT, "🎉"))
-        self.assertIn(f"/buckets/{CIRCLE}/recordings/2/boosts.json", self.stub.paths())
+        self.assertIn((["boost", "list", "2"], str(CIRCLE)), self.stub.on)
 
     def test_refused_without_a_profile_or_as_the_owner(self):
         self.say(ping_line(2))
@@ -160,7 +177,7 @@ class Reader(PingBase):
         self.stub.readings["unreads"] = [reading(updated="2099-01-02T00:00:00Z")]
         self.say(ping_line(2))
         self.poll()
-        self.assertFalse(any(f"/buckets/{CIRCLE}/" in p for p in self.stub.paths()))
+        self.assertEqual(self.stub.touched(CIRCLE), [])
         self.assertEqual((self.pending(), self.stub.marked), ([], []))
 
     def test_malformed_config_refused(self):
@@ -253,22 +270,25 @@ class Notifications(PingBase):
         super().setUp()
         self.poll()  # since, cursors and the notifications seeded
         self.stub.calls.clear()
+        self.stub.on.clear()
 
     def test_a_new_line_runs_that_pings_reader_delivers_and_marks_it_read_in_one_run(self):
         self.cfg(inbox={})
         self.poll()
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.stub.readings["unreads"].append(reading(OTHER_CIRCLE, OTHER_CHAT))
         self.stub.lines[str(OTHER_CHAT)] = []
         self.poll()  # a quiet Ping comes into view: seen, nothing to relay
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.say(ping_line(2))
         self.stub.readings["unreads"][0] = reading(updated="2099-01-02T00:00:00Z")
         self.stub.marked.clear()
         self.sync().behaviors["notifications"].run()
         self.assertEqual(self.kinds(), ["ping"])
         self.assertEqual([n[0] for n in self.stub.notes], ["basecamp-ping-2"])
-        self.assertEqual([p for p in self.stub.paths() if "/chats/" in p], [f"/buckets/{CIRCLE}/chats/{CHAT}/lines.json"])
+        self.assertEqual([c for c in self.stub.calls if c[0] in ("chat", "pings")], [["pings", "messages", str(CIRCLE), "--limit", "100"]])
         self.assertEqual(self.stub.marked, [[str(CHAT)]])
 
     def test_an_owner_boost_on_the_agents_line_in_a_ping_is_relayed(self):

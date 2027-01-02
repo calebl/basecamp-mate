@@ -34,7 +34,7 @@ def with_people(cls):
         def __call__(self, cmd, **kw):
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
-            if cmd[0] == "basecamp" and core[:3] == ["api", "get", f"/projects/{PROJECT}/people.json"]:
+            if cmd[0] == "basecamp" and core[:3] == ["people", "list", "--all"]:
                 self.calls.append(core)
                 if self.people_fail:
                     return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
@@ -42,7 +42,7 @@ def with_people(cls):
             return super().__call__(cmd, **kw)
 
         def people_reads(self):
-            return self.calls.count(["api", "get", f"/projects/{PROJECT}/people.json"])
+            return self.calls.count(["people", "list", "--all"])
     stub = People()
     stub.people, stub.people_fail = list(PEOPLE), False
     return stub

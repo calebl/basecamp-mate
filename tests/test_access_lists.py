@@ -20,22 +20,22 @@ COLLEAGUE, OUTSIDER, GUEST = 18181818, 19191919, 20202020  # in the company; not
 
 
 def with_companies(cls):
-    """An instance of stub class `cls` whose person records (/people/<id>.json) carry a company and a name."""
+    """An instance of stub class `cls` whose person records (`people show <id>`) carry a company and a name."""
     class Companies(cls):
         def __call__(self, cmd, **kw):
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
-            if (cmd[0] == "basecamp" and core[:2] == ["api", "get"] and core[2].startswith("/people/")
+            if (cmd[0] == "basecamp" and core[:2] == ["show", "people"]
                     and not any(f in " ".join(core) for f in self.fail)):
                 self.calls.append(core)
-                pid = int(core[2].split("/")[2].split(".")[0])
+                pid = int(core[2])
                 data = {"id": pid, "name": f"person-{pid}", "attachable_sgid": f"sgid-{pid}",
                         "company": {"id": self.companies.get(pid, ELSEWHERE), "name": "Co"}}
                 return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
             return super().__call__(cmd, **kw)
 
         def people_reads(self, pid):
-            return self.calls.count(["api", "get", f"/people/{pid}.json"])
+            return self.calls.count(["show", "people", str(pid)])
     stub = Companies()
     stub.companies = {CAPTAIN: COMPANY, COLLEAGUE: COMPANY}
     return stub
@@ -66,14 +66,14 @@ class Company(NotifBase):
     def test_a_failed_read_uses_the_last_company_known(self):
         self.stub.lines["77"].append(said(2, who=COLLEAGUE, content="when?"))
         self.poll()
-        self.stub.fail.add(f"/people/{COLLEAGUE}.json")
+        self.stub.fail.add(f"show people {COLLEAGUE}")
         self.stub.lines["77"].append(said(3, who=COLLEAGUE, content="and now?"))
         self.poll()
         self.assertEqual([r["line"] for r in self.pending()], [2, 3])
         self.assertIn("using the last one known", self.log())
 
     def test_an_unknown_company_admits_no_one_and_gets_no_automatic_reply(self):
-        self.stub.fail.add(f"/people/{OUTSIDER}.json")
+        self.stub.fail.add(f"show people {OUTSIDER}")
         self.stub.lines["77"].append(said(2, who=OUTSIDER))
         self.poll()
         self.assertEqual((self.pending(), self.stub.chat_posts()), ([], []))
@@ -171,7 +171,7 @@ class Access(NotifBase):
         self.assertIn(f"people (participants everywhere this home reads): person-{OUTSIDER} ({OUTSIDER})", text)
 
     def test_defaults_and_a_failed_name_read(self):
-        self.stub.fail.add("/people/")
+        self.stub.fail.add("show people")
         out = []
         self.sync().access(out=out.append)
         self.assertIn(f"captain: person {CAPTAIN} ({CAPTAIN})", out[1])

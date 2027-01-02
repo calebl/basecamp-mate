@@ -129,6 +129,7 @@ class Pings(PingBase):
         self.cfg(pings={}, blocked={})
         self.poll()
         self.stub.calls.clear()
+        self.stub.on.clear()
 
     def test_a_ping_from_a_stranger_is_answered_in_the_ping(self):
         self.stub.readings["unreads"] = [reading(people=(STRANGER, ACTING))]
@@ -143,7 +144,7 @@ class Pings(PingBase):
         self.stub.readings["unreads"] = [reading(people=(STRANGER, ACTING))]
         self.say(ping_line(2, who=STRANGER, at=NEW))
         self.poll()
-        self.assertFalse(any(f"/buckets/{CIRCLE}/" in p for p in self.stub.paths()))
+        self.assertEqual(self.stub.touched(CIRCLE), [])
 
 
 class Assignments(AssignBase):

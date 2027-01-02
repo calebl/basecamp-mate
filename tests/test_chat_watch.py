@@ -49,7 +49,7 @@ class Base(AssignBase):
         return self.state("chats.json")
 
     def reads_there(self):
-        return [p for p in self.stub.paths() if p.startswith(f"/buckets/{OTHER}/chats/")]
+        return [" ".join(c) for c, p in self.stub.on if p == str(OTHER) and c[:2] in (["chat", "messages"], ["chat", "line"])]
 
     def notified(self, *items):
         self.notify(*items)
@@ -60,12 +60,13 @@ class Watch(Base):
     def test_a_line_in_a_watched_chat_there_is_a_chat_question_carrying_its_project(self):
         self.assertEqual(self.watch(), 0)
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.stub.lines["78"].append(there(2))
         self.notified(note(10, "Chat", thread=78, path="chats", section="chats", bucket=OTHER))
         [rec] = self.pending()
         self.assertEqual((rec["kind"], rec["chat"], rec["line"], rec["text"], rec["project"]),
                          ("chat-question", 78, 2, "is Tuesday fine?", {"id": OTHER, "name": "Rails Migration"}))
-        self.assertEqual(self.reads_there(), [f"/buckets/{OTHER}/chats/78/lines.json"])
+        self.assertEqual(self.reads_there(), ["chat messages --room 78 --limit 100"])
         self.assertIn(f"/buckets/{OTHER}/recordings/2/boosts.json", self.stub.paths("post"))  # the 👀
         self.assertEqual(self.stub.marked, [["10"]])
         [(rid, body, _, _)] = self.stub.notes
@@ -138,7 +139,7 @@ class Watch(Base):
         self.stub.my_boosts = [my_boost(60, 1, parent={"id": 78, "type": "Chat::Transcript"}, bucket=OTHER)]
         self.sync().behaviors["notifications"].run()
         self.assertEqual([(r["kind"], r["recording"]) for r in self.pending()], [("boost", 1)])
-        self.assertIn(f"/buckets/{OTHER}/recordings/1/boosts.json", self.stub.paths())
+        self.assertIn((["boost", "list", "1"], str(OTHER)), self.stub.on)
 
     def test_watching_again_takes_the_boosts_there_now_as_its_baseline(self):
         self.watch()
@@ -180,6 +181,7 @@ class Ending(Base):
         self.poll()
         self.assertEqual(self.watch(what="unwatch"), 0)
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.stub.lines["78"].append(there(3))
         self.notified(note(10, "Chat", thread=78, path="chats", section="chats", bucket=OTHER))
         self.poll()
@@ -195,6 +197,7 @@ class Ending(Base):
         state["78"]["watch"]["until"] = "2000-01-01"
         json.dump(state, open(os.path.join(self.cfgdir, "chats.json"), "w"))
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.stub.lines["78"].append(there(2))
         self.notified(note(10, "Chat", thread=78, path="chats", section="chats", bucket=OTHER))
         self.poll()
@@ -294,6 +297,7 @@ class Claim(Base):
         claim = self.other_home()  # it started after the watch: the next run sees it
         self.stub.lines["78"].append(there(2))
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.assertEqual(self.timer(), 0)
         self.assertEqual(self.timer(), 0)
         self.assertEqual((self.pending(), self.reads_there()), ([], []))
@@ -325,6 +329,7 @@ class Claim(Base):
         self.other_home()
         self.cfg(mentions={"scope": "account"})
         self.stub.calls.clear()
+        self.stub.on.clear()
         self.notify(note(10, "Mention", thread=78, anchor=10, path="chats", bucket=OTHER))
         self.assertEqual(self.timer(), 0)
         self.assertEqual((self.pending(), self.stub.marked, self.reads_there()), ([], [], []))
@@ -388,7 +393,7 @@ class Claim(Base):
         self.assertEqual((code, started), (0, [0]))
         [claimed] = runs.Registry().claims()
         self.assertEqual(claimed["watches"], [f"project {ACCOUNT}/{PROJECT}"])
-        self.assertEqual(self.reads_there(), [f"/buckets/{OTHER}/chats/78/lines.json"])  # the watch command's own read
+        self.assertEqual(self.reads_there(), ["chat messages --room 78 --limit 100"])  # the watch command's own read
 
 
 class Behavior(Base):

@@ -20,12 +20,13 @@ class Stub:
         self.calls, self.next_id, self.comments, self.boosts = [], 500, comments or {}, boosts or {}
         self.lines = {}  # chat id -> lines
         self.questions, self.answers = [], {}  # check-in questions; question id -> answers
-        self.me, self.fail_post = ACTING, False  # /my/profile.json id; make boost posts fail
+        self.me, self.fail_post = ACTING, False  # `people show me` id; make boost posts fail
         self.lavish, self.lavish_calls = "", 0  # stdout of plain `lavish-axi`, or an exception to raise
         self.readings, self.my_boosts = {"unreads": [], "reads": []}, []  # /my/readings.json, /my/boosts.json
         self.marked = []  # the ids of each `notifications read` call
         self.pingable = []  # `people pingable`: the people the acting login can @mention; None fails it, an exception is raised
         self.project_people = {}  # bucket id -> its /projects/<id>/people.json; a bucket not listed has everyone pingable
+        self.people_list_projects = []  # the project (-p) of each `people list --all`
         self.cut = set()  # recording ids whose `comments list` the CLI cuts short: one comment missing, and a notice
         self.notice = {}  # recording id -> an unrelated notice its full `comments list` carries
 
@@ -66,32 +67,37 @@ class Stub:
             if self.pingable is None:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
             data = self.pingable
-        elif args[:2] == ["api", "get"] and re.fullmatch(r"/projects/\d+/people\.json", args[2]):
-            data = self.project_people.get(args[2].split("/")[2], self.pingable if isinstance(self.pingable, list) else [])
+        elif args[:3] == ["people", "list", "--all"]:  # the project's people (-p), as the CLI's slim list
+            self.people_list_projects.append(cmd[-2])
+            data = self.project_people.get(cmd[-2], self.pingable if isinstance(self.pingable, list) else [])
             if data is None:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
         elif args[:2] == ["notifications", "read"]:
             self.marked.append(args[2:])
-        elif args[:3] == ["api", "get", "/my/profile.json"]:
+        elif args[:3] == ["people", "show", "me"]:
             data = {"id": self.me, "attachable_sgid": f"sgid-{self.me}"}
-        elif args[:2] == ["api", "get"] and args[2].startswith("/people/"):
-            data = {"id": int(args[2].split("/")[2].split(".")[0]), "attachable_sgid": "sgid-owner"}
-        elif args[:2] == ["api", "get"] and "/questionnaires/" in args[2]:
+        elif args[:2] == ["show", "people"]:
+            data = {"id": int(args[2]), "attachable_sgid": "sgid-owner"}
+        elif args[:2] == ["checkins", "questions"]:
             data = self.questions
-        elif args[:2] == ["api", "get"] and "/questions/" in args[2]:
-            data = self.answers.get(args[2].split("/")[4], [])
+        elif args[:2] == ["checkins", "answers"]:
+            assert args[3:] == ["--by", "me", "--all"], args  # only the acting user's answers, read whole
+            data = self.answers.get(args[2], [])
         elif args[:3] == ["checkins", "answer", "create"]:
             data = {"id": 600 + len(self.calls)}
             self.answers.setdefault(args[3], []).append({"creator": {"id": self.me}, "group_on": args[6]})
-        elif args[:2] == ["api", "get"] and "/chats/" in args[2]:
-            data = list(reversed(self.lines.get(args[2].split("/")[4], [])))
+        elif args[:2] == ["chat", "messages"]:  # like the CLI: the newest 100, oldest first
+            data = self.lines.get(args[args.index("--room") + 1], [])[-100:]
         elif args[:2] == ["api", "post"] and "/chats/" in args[2]:
             if self.fail_post:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
             data = {"id": 700 + len(self.calls), "creator": {"id": self.me}, "content": json.loads(args[4])["content"]}
             self.lines.setdefault(args[2].split("/")[4], []).append(data)
-        elif args[:2] == ["api", "get"]:
-            data = self.boosts.get(args[2].split("/")[4], [])
+        elif args[:2] == ["messages", "list"]:  # the board's messages, kept in the boosts table by the tests that read them
+            assert args[-2:] == ["--limit", "100"], args  # the newest messages; a whole-board read would walk its history
+            data = self.boosts.get(args[args.index("--message-board") + 1], [])
+        elif args[:2] == ["boost", "list"]:
+            data = self.boosts.get(args[2], [])
         elif args[:2] == ["api", "post"] and args[2].endswith("/comments.json"):
             if self.fail_post:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
@@ -109,8 +115,11 @@ class Stub:
                 bs[:] = [b for b in bs if b["id"] != bid]
         return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
 
+    READS = (["comments", "list"], ["boost", "list"], ["messages", "list"], ["people", "show"], ["show", "people"], ["people", "list"], ["checkins", "questions"],
+             ["checkins", "answers"], ["chat", "messages"], ["api", "get"])
+
     def verbs(self):
-        return [a[1] if a[0] == "cards" else a[0] for a in self.calls if a[:2] not in (["comments", "list"], ["api", "get"], ["api", "post"])]
+        return [a[1] if a[0] == "cards" else a[0] for a in self.calls if a[:2] not in self.READS + (['api', 'post'],)]
 
     def posts(self):
         return [a[2] for a in self.calls if a[:2] == ["api", "post"]]
@@ -371,7 +380,7 @@ class Boosts(Base):
         return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
 
     def boost_calls(self):
-        return [c for c in self.stub.calls if c[:2] == ["api", "get"] and c[2] != "/my/profile.json" and "/chats/" not in c[2]]
+        return [c for c in self.stub.calls if c[:2] == ["boost", "list"]]
 
     def test_captain_thumbs_up_emitted_once(self):
         self.stub.boosts = {"501": [boost(7), boost(8, content="👍🏽")]}
@@ -421,7 +430,7 @@ class Profile(Base):
         self.sync().main([item("a", **self.WAIT)])
         self.sync().main([item("a")])
         kinds = {tuple(c[:2]) for c in self.stub.calls}
-        self.assertTrue({("cards", "create"), ("comments", "list"), ("api", "get"), ("unassign", "501")} <= kinds, kinds)
+        self.assertTrue({("cards", "create"), ("comments", "list"), ("boost", "list"), ("unassign", "501")} <= kinds, kinds)
 
     def test_profile_passed_on_every_call(self):
         self.set_profile("firstmate")
@@ -634,7 +643,7 @@ class Acknowledge(Base):
         self.sync().main([item("a")])
         self.assertEqual(self.stub.posts(), [])
         self.assertEqual(len(self.pending()), 2)
-        self.assertNotIn("/my/profile.json", [c[2] for c in self.stub.calls if c[:2] == ["api", "get"]][1:])
+        self.assertNotIn(["people", "show", "me"], self.stub.calls[1:])
 
     def test_failure_keeps_record_and_retries(self):
         self.comment()
@@ -652,7 +661,7 @@ class Acknowledge(Base):
         self.comment()
         self.stub.comments["502"] = [{"id": 11, "creator": {"id": CAPTAIN}, "content": "x"}]
         self.sync().main([item("a"), item("b")])
-        self.assertEqual(sum(c[:3] == ["api", "get", "/my/profile.json"] for c in self.stub.calls), 1)
+        self.assertEqual(sum(c[:3] == ["people", "show", "me"] for c in self.stub.calls), 1)
         self.assertEqual(len(self.stub.posts()), 2)
 
     def test_dry_run_plans_without_posting(self):
@@ -839,7 +848,7 @@ class Chats(Base):
         self.assertTrue(self.sync().reply(2, "@Caleb, ask @Randy or @Randy.Outsider."))
         tag = '<bc-attachment sgid="sg-caleb" content-type="application/vnd.basecamp.mention"></bc-attachment>'
         self.assertEqual(self.stub.chat_posts(), [("77", f"<div>{tag}, ask @Randy or @Randy.Outsider.</div>")])
-        self.assertEqual(self.stub.calls.count(["api", "get", f"/projects/{project}/people.json"]), 1)
+        self.assertEqual(self.stub.people_list_projects, [project])
 
     def test_reply_keeps_at_names_as_text_when_the_project_people_cannot_be_read(self):
         project = str(json.load(open(os.path.join(self.cfgdir, "config.json")))["project"])
@@ -862,7 +871,7 @@ class Chats(Base):
         self.assertTrue(self.sync().reply(2, "@Caleb, ask @Randy."))
         tag = '<bc-attachment sgid="sg-randy" content-type="application/vnd.basecamp.mention"></bc-attachment>'
         self.assertEqual(self.stub.chat_posts(), [("77", f"<div>@Caleb, ask {tag}.</div>")])
-        self.assertIn(["api", "get", "/projects/555/people.json"], self.stub.calls)
+        self.assertIn("555", self.stub.people_list_projects)
 
     def test_reply_without_at_names_reads_no_people(self):
         self.stub.lines["77"].append(line(2))
@@ -870,7 +879,7 @@ class Chats(Base):
         self.sync().reply(2, "Mail x@y.io.")
         self.assertEqual(self.stub.chat_posts(), [("77", "<div>Mail x@y.io.</div>")])
         self.assertNotIn(["people", "pingable"], [c[:2] for c in self.stub.calls])
-        self.assertFalse(any(c[:2] == ["api", "get"] and c[2].endswith("/people.json") for c in self.stub.calls))
+        self.assertEqual(self.stub.people_list_projects, [])
 
     def test_chat_reply_failure_keeps_eyes(self):
         self.stub.lines["77"].append(line(2))
@@ -1026,13 +1035,13 @@ class Checkins(Base):
         self.assertFalse(self.sync().answer(1, "x"))
         self.stub.me = ACTING
         self.assertFalse(self.sync(dry=True).answer(1, "x"))
-        self.assertEqual([a for a in self.stub.calls if a[0] == "checkins"], [])
+        self.assertEqual([a for a in self.stub.calls if a[:2] == ["checkins", "answer"]], [])
 
     def test_sync_never_answers_and_dry_records_nothing(self):
         self.sync(dry=True).main([])
         self.assertEqual(self.pending(), [])
         self.sync().main([])
-        self.assertEqual([a for a in self.stub.calls if a[0] == "checkins"], [])
+        self.assertEqual([a for a in self.stub.calls if a[:2] == ["checkins", "answer"]], [])
 
     def test_off_by_default(self):
         p = os.path.join(self.cfgdir, "config.json")

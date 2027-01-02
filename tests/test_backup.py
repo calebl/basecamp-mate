@@ -27,7 +27,7 @@ class FolderStub:
         args = args[2:] if args[:1] == ["-P"] else args
         self.calls.append((args, cmd[-2]))
         data = None
-        if args[:3] == ["api", "get", "/my/profile.json"]:
+        if args[:3] == ["people", "show", "me"]:
             data = {"id": ACTING}
         elif args[:2] == ["uploads", "list"]:
             data = [{"id": i, "filename": n, "title": n} for n, i in self.folder.items()]

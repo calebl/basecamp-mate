@@ -1,11 +1,11 @@
 """Tests for the assigned-steps behavior: card steps the listened-to people assign to the agent's login, as requests.
 
-/my/assignments.json, the steps, their cards' comments and the notifications are stubbed; nothing touches the network.
+`assignments list`, the steps, their cards' comments and the notifications are stubbed; nothing touches the network.
 The fixtures keep the shapes Basecamp returned on 2026-11-12 (ids, names and text replaced):
 
-- /my/assignments.json lists a step only nested in its card's entry, as one of its "children" of type "step"; the card
+- `assignments list` lists a step only nested in its card's entry, as one of its "children" of type "step"; the card
   entry itself is there (type "card") whoever the card is assigned to.
-- GET /buckets/<project>/card_tables/steps/<id>.json is the step: "type" "Kanban::Step", its text as "title", no
+- `show steps <id>` is the step: "type" "Kanban::Step", its text as "title", no
   description, "parent" the card, "completion" once checked.
 - The step's notifications ("Assignment", the "Event" of a step added already assigned, "Completion") subscribe to the
   step itself and link to the card with #__recording_<step id>.
@@ -31,7 +31,7 @@ def person(pid):
 
 
 def step(id=STEP, card=CARD, by=CAPTAIN, to=(ACTING,), title="Review PR #12", bucket=PROJECT, card_title="Fix the import"):
-    """A card step as GET /buckets/<project>/card_tables/steps/<id>.json returns it."""
+    """A card step as `show steps <id>` returns it."""
     return {"id": id, "status": "active", "visible_to_clients": False, "created_at": "2026-11-12T07:09:24Z",
             "updated_at": "2026-11-12T07:09:24Z", "title": title, "inherits_status": True, "type": "Kanban::Step",
             "url": f"https://3.basecampapi.com/1/buckets/{bucket}/subtasks/{id}.json",
@@ -84,20 +84,20 @@ MENTION = f'<bc-attachment sgid="sgid-{ACTING}" content-type="application/vnd.ba
 
 
 class StepStub(AssignStub):
-    """Adds card steps: listed in /my/assignments.json as children of their card's entry, refetched by id, and checked off
+    """Adds card steps: listed in `assignments list` as children of their card's entry, refetched by id, and checked off
     with `basecamp subtasks complete`. A step that is not stubbed is not found."""
 
     def __init__(self):
         super().__init__()
         self.steps = {}
-        self.events = {}  # step id -> its events (GET /buckets/<project>/recordings/<id>/events.json)
+        self.events = {}  # step id -> its events (`events <id> --all`)
 
     def __call__(self, cmd, **kw):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
             ok = lambda data: SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
-            if core[:3] == ["api", "get", "/my/assignments.json"]:
+            if core[:2] == ["assignments", "list"]:
                 out = super().__call__(cmd, **kw)
                 data = json.loads(out.stdout)["data"]
                 cards = {}
@@ -118,12 +118,13 @@ class StepStub(AssignStub):
                         "parent": {"id": p["id"], "title": p["title"], "app_url": p["app_url"]}})
                 data["non_priorities"] += list(cards.values())
                 return ok(data)
-            if core[:2] == ["api", "get"] and core[2].endswith("/events.json"):
+            if core[:1] == ["events"]:
                 self.calls.append(core)
-                return ok(self.events.get(core[2].split("/")[4], []))
-            if core[:2] == ["api", "get"] and "/card_tables/steps/" in core[2]:
+                return ok(self.events.get(core[1], []))
+            if core[:2] == ["show", "steps"]:
                 self.calls.append(core)
-                sid = core[2].rsplit("/", 1)[1][:-5]
+                self.on.append((core, cmd[-2]))
+                sid = core[2]
                 if sid not in self.steps:
                     self.errors_seen = getattr(self, "errors_seen", 0) + 1
                     return SimpleNamespace(stdout=json.dumps({"ok": False, "code": "not_found", "error": "Resource not found"}),
@@ -134,7 +135,7 @@ class StepStub(AssignStub):
                 if core[2] in self.steps:
                     self.steps[core[2]]["completed"] = True
                 return ok(None)
-            if core[:2] == ["api", "get"] and "/card_tables/cards/" in core[2]:
+            if core[:2] == ["cards", "show"]:
                 self.calls.append(core)  # a step is never a card: a test asserts this is not called for one
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "code": "not_found", "error": "Resource not found"}),
                                        stderr="", returncode=1)
@@ -160,7 +161,7 @@ class StepBase(AssignBase):
         return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
 
     def fetched(self, sid=STEP, bucket=PROJECT):
-        return self.stub.paths().count(f"/buckets/{bucket}/card_tables/steps/{sid}.json")
+        return self.stub.on.count((["show", "steps", str(sid), "--no-comments"], str(bucket)))
 
 
 class Discovery(StepBase):
@@ -225,7 +226,7 @@ class Discovery(StepBase):
         self.poll()
         self.assertEqual(self.pending(), [])
         self.assertEqual(self.fetched(), 0)
-        self.assertNotIn(f"/buckets/{PROJECT}/card_tables/cards/{STEP}.json", self.stub.paths())
+        self.assertNotIn(["cards", "show", str(STEP), "--no-comments"], self.stub.calls)
 
     def test_the_account_scope_is_claimed_one_home_per_login(self):
         import runs
@@ -499,9 +500,8 @@ class Notifications(StepBase):
         self.notify(step_note(10, "Assignment"), step_note(11, "Event"))
         self.assertEqual([(r["kind"], r["key"]) for r in self.pending()],
                          [("unmonitored", "step.assignment_changed/Kanban::Step")])
-        paths = self.stub.paths()
-        self.assertNotIn(f"/buckets/{PROJECT}/todos/{STEP}.json", paths)
-        self.assertNotIn(f"/buckets/{PROJECT}/card_tables/cards/{STEP}.json", paths)
+        self.assertNotIn(["todos", "show", str(STEP)], self.stub.calls)
+        self.assertNotIn(["cards", "show", str(STEP), "--no-comments"], self.stub.calls)
         self.assertEqual(sorted(sum(self.stub.marked, [])), ["10", "11"])  # handled, not retried every run
 
     def test_a_step_not_found_is_about_that_step_only_and_not_retried(self):

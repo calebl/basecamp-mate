@@ -27,7 +27,7 @@ exactly as before.
   also turns on the **Infinitary Inbox events** rule (Settings → Automation), which is what
   wakes the first mate.
 - `infinitary-axi` at a path that doesn't change (see the next section).
-- Everything else basecamp-mate needs: Python 3.11+, the Basecamp CLI (0.12+), and a Basecamp
+- Everything else basecamp-mate needs: Python 3.11+, the Basecamp CLI (0.36+), and a Basecamp
   person of the agent's own, signed in as a CLI profile ([the agent's account](firstmate-account.md)).
 
 ## 1. A stable infinitary-axi

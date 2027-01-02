@@ -14,7 +14,7 @@ basecamp-mate init https://app.basecamp.com/<account>/projects/<project> --login
 tables in the project's dock, each matched to a backlog repo by its title
 (case-insensitive, surrounding spaces ignored) against the names in the home's
 `data/projects.md`; each table's Figuring it out, In progress and Ready for QA columns by their exact titles and its built-in Triage, Not now and Done columns by Basecamp's column type; the login's own identity
-(`/my/profile.json`), which must be the `--agent <person id>` given (or, on a re-run
+(`basecamp people show me`), which must be the `--agent <person id>` given (or, on a re-run
 without it, the existing config's `agent`), recorded as `agent` for
 [the agent check](running.md#the-agent-check); a new home without `--agent` is refused,
 and an existing config without `agent` is left without it, so the sync does nothing until
@@ -26,7 +26,7 @@ email>` names the captain; by default it is the project's one account owner othe
 login. `--listen-to <person>` (repeatable: a person id, email or exact name on the
 project) adds someone the sync listens to besides the captain, written as `people` (the
 captain first). Someone not on the project (a colleague who is not on the agent's project,
-say) is looked up among the account's people (`/people.json`, every page, read once a run)
+say) is looked up among the account's people (`basecamp people list --all`, read once a run)
 and written all the same, and `init` prints which accepted people are not members of the
 project; a name or email matching no one on the project or in the account, several people
 on the project (or, when none is on it, in the account), or the login itself, is refused,
@@ -156,7 +156,7 @@ running. `restore` makes no test sync; run `basecamp-mate doctor` after it.
 
 `bin/basecamp-mate setup` ([`setup_home.py`](../setup_home.py), also `python3 sync.py setup`) is the
 guided front end to `init` for people: it checks Python, the `basecamp` CLI (offering its
-installer; 0.12.0 or newer) and systemd user services; asks for the home; signs the login in with
+installer; 0.36.0 or newer) and systemd user services; asks for the home; signs the login in with
 `basecamp profile create <login> --device-code` (or `auth login -P <login> --device-code`)
 under `BASECAMP_NO_KEYRING=1`; lists the login's accounts and projects to pick from and the
 project's people to pick the captain from; asks for the agent's person id (shown beside the
@@ -180,7 +180,7 @@ defaults; without a terminal, anything that needs a person (a sign-in, an unansw
 refuses with what to do instead of asking.
 
 `bin/basecamp-mate doctor` ([`doctor.py`](../doctor.py), also `python3 sync.py doctor`) checks Python
-3.11+, the `basecamp` CLI and its version (0.12.0 or newer), systemd user services, then per home (every home
+3.11+, the `basecamp` CLI and its version (0.36.0 or newer), systemd user services, then per home (every home
 with installed `basecamp-sync-*` units, or `--home`): the firstmate home, the config, the
 login (`auth status` under a 20-second timeout and `BASECAMP_NO_KEYRING=1`, renewing an
 expired token as `run.sh` would), the project and the dock tools the config names, each card

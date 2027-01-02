@@ -32,11 +32,11 @@ class TimesheetStub(Stub):
     def __call__(self, cmd, **kw):
         args = cmd[3:-3]
         args = args[2:] if args[:1] == ["-P"] else args
-        if args[:2] == ["api", "get"] and "/recordings/" in args[2]:
-            self.calls.append(args)
-            rid = int(args[2].split("/")[4].split(".")[0])
+        if args[:1] == ["show"]:
+            self.calls.append([*args, "-p", cmd[-2]])
+            rid = int(args[1])
             data = {"id": rid, "type": self.types.get(rid, "Todo"), "title": "Fix the import",
-                    "app_url": f"https://3.basecamp.com/1111111/buckets/{args[2].split('/')[2]}/todos/{rid}"}
+                    "app_url": f"https://3.basecamp.com/1111111/buckets/{cmd[-2]}/todos/{rid}"}
             return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
         if args[:2] == ["timesheet", "item"]:
             self.calls.append(args)
@@ -572,7 +572,7 @@ class Commands(TimesheetBase):
             self.assertEqual(self.cli("timesheet", "start", "--key", "fix-import", "--workdir", "/work/review")[0], 0)
         finally:
             del os.environ["CLAUDE_CONFIG_DIR"]
-        self.assertIn(["api", "get", f"/buckets/{OTHER}/recordings/4242.json"], self.stub.calls)
+        self.assertIn(["show", "4242", "--no-comments", "-p", OTHER], self.stub.calls)
         item = self.state()["items"]["fix-import"]
         self.assertEqual(item["on"], {"bucket": int(OTHER), "recording": 4242, "type": "Todo", "title": "Fix the import",
                                       "url": TODO_URL})

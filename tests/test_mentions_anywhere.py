@@ -105,7 +105,7 @@ class Chats(Base):
         [rec] = self.pending()
         self.assertEqual((rec["kind"], rec["chat"], rec["line"], rec["mention"], rec["project"]),
                          ("chat-question", 78, 3, True, {"id": OTHER, "name": "Bugs"}))
-        self.assertIn(f"/buckets/{OTHER}/chats/78/lines/3.json", self.stub.paths())
+        self.assertIn((["chat", "line", "3", "--room", "78", "--no-comments"], str(OTHER)), self.stub.on)
         self.assertIn(f"/buckets/{OTHER}/recordings/3/boosts.json", self.stub.paths("post"))
         self.assertEqual(self.stub.marked, [["10"]])
         [(_, body, _, _)] = self.stub.notes

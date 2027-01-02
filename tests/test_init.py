@@ -22,6 +22,9 @@ def table(base, title, drop=(), retitle=None):
                       for c, n in COLS.items() if c not in drop]}
 
 
+SLIM = {"id", "name", "email_address", "title", "employee", "admin", "client"}  # what `people list` keeps of a person
+
+
 class Stub:
     """Answers the read calls init makes, like the basecamp CLI would."""
 
@@ -49,19 +52,26 @@ class Stub:
             return SimpleNamespace(stdout=json.dumps({"nameWithOwner": self.renames.get(full, full)}), stderr="", returncode=0)
         assert cmd[:5] == ["basecamp", "-a", "1111111", "-P", "firstmate"], cmd
         args = cmd[5:-1]
+        if args[:2] == ["cards", "columns"]:  # the project the wrapper adds after the command
+            assert args[-2] == "-p", args
+            args = args[:-2]
         self.calls.append(args)
-        if args[:2] == ["api", "get"]:
+        if args[:2] == ["projects", "show"]:
+            data = self.project
+        elif args[:2] == ["cards", "columns"]:  # the card table's columns, as the CLI lists them
+            data = self.tables[args[args.index("--card-table") + 1]]["lists"]
+        elif args[:3] == ["people", "show", "me"]:
+            data = {"id": ACTING}
+        elif args[:3] == ["people", "list", "--all"]:  # the account's people, in the CLI's slim list
+            data = [{k: v for k, v in p.items() if k in SLIM} for p in self.people + self.account]
+        elif args[:2] == ["api", "get"]:
             path = args[2]
-            if path == "/projects/22222222.json":
-                data = self.project
-            elif path == "/projects/22222222/people.json":
+            if path == "/projects/22222222/people.json":
                 data = self.people
-            elif path.startswith("/people.json?page="):  # the account's people, one page
+            elif path.startswith("/people.json?page="):  # the account's people with their company, one page
                 data = self.people + self.account if path.endswith("=1") else []
-            elif path == "/my/profile.json":
-                data = {"id": ACTING}
             else:
-                data = self.tables[path.split("/")[-1].split(".")[0]]
+                raise AssertionError(f"unexpected call {args}")
         elif args[:3] == ["cards", "column", "create"]:
             data = {"id": 555}
         else:
@@ -69,7 +79,7 @@ class Stub:
         return SimpleNamespace(stdout=json.dumps({"ok": True, "data": copy.deepcopy(data)}), stderr="", returncode=0)
 
     def writes(self):
-        return [a for a in self.calls if a[:2] != ["api", "get"]]
+        return [a for a in self.calls if a[:2] not in (["api", "get"], ["projects", "show"], ["cards", "columns"], ["people", "show"], ["people", "list"])]
 
 
 class FakeSystem:
@@ -258,7 +268,7 @@ class InitTest(unittest.TestCase):
         self.assertEqual(json.load(open(os.path.join(self.dir, "config.json"))), EXPECTED)
         self.assertIn("skipped card table 'ideas': no matching repo; pass --repo-map ideas=<repo> to include it",
                       self.printed)
-        self.assertNotIn(["api", "get", "/buckets/22222222/card_tables/500.json"], self.stub.calls)
+        self.assertNotIn(["cards", "columns", "--card-table", "500"], self.stub.calls)
 
     def test_skipped_table_columns_never_checked(self):
         self.add_ideas(drop=("Triage", "In progress"))
@@ -340,7 +350,7 @@ class InitTest(unittest.TestCase):
         self.assertEqual(cfg, {k: v for k, v in EXPECTED.items() if k not in ("repos", "tables")}
                          | {"releases": {"board": "9", "repos": {"acme/engine": "Engine"}}})
         self.assertEqual(create, [])
-        self.assertFalse([a for a in self.stub.calls if "/card_tables/" in a[2]])
+        self.assertFalse([a for a in self.stub.calls if a[:2] == ["cards", "columns"]])
 
     def test_no_cards_works_without_tables_and_writes_only_pending(self):
         self.stub.project["dock"] = [d for d in self.stub.project["dock"] if d["name"] != "kanban_board"]

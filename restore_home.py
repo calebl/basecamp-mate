@@ -77,7 +77,7 @@ class Restore:
         if data.get("expired") and not bc.call("auth", "refresh", account=False).get("ok"):
             problems.append(f"{who} has expired and could not be renewed; {signin}")
             return problems, missing
-        me = bc.call("api", "get", "/my/profile.json")
+        me = bc.call("people", "show", "me")
         if not me.get("ok"):
             problems.append(f"Basecamp would not say who {who} is: {me.get('error')}")
         elif cfg.get("agent") is None:
@@ -86,7 +86,7 @@ class Restore:
         elif (me.get("data") or {}).get("id") != cfg["agent"]:
             problems.append(f"{who} signs in as {(me.get('data') or {}).get('name')} ({(me.get('data') or {}).get('id')}), "
                             f"but the config's agent is {cfg['agent']}; {signin} as the agent")
-        out = bc.call("api", "get", f"/projects/{cfg['project']}.json")
+        out = bc.call("projects", "show", str(cfg["project"]), "--all")
         if not out.get("ok"):
             problems.append(f"{who} cannot open Basecamp project {cfg['project']}: {out.get('error')}")
             return problems, missing
@@ -121,12 +121,12 @@ class Restore:
                                 "restore it in the project's settings in Basecamp")
 
     def check_table(self, bc, cfg, board, t, problems, missing):
-        out = bc.call("api", "get", f"/buckets/{cfg['project']}/card_tables/{t['table']}.json")
+        out = bc.call("cards", "columns", "--card-table", str(t["table"]), project=cfg["project"])
         if not out.get("ok"):
             problems.append(f"the card table {board!r} ({t['table']}) cannot be opened: {out.get('error')}; restore it in "
                             "Basecamp (Trash or the project's settings)")
             return
-        have = {str(lst.get("id")): (lst.get("title") or "").strip() for lst in out["data"].get("lists", [])}
+        have = {str(lst.get("id")): (lst.get("title") or "").strip() for lst in out["data"] or []}
         for col in COLUMNS:
             if t.get(col) is None:
                 problems.append(f"the config's card table {board!r} names no id for its {col!r} column; edit config.json by hand")
@@ -154,7 +154,7 @@ class Restore:
         b = cfg.get("backup")
         if not isinstance(b, dict):
             return
-        out = bc.call("api", "get", f"/buckets/{b.get('project')}/vaults/{b.get('vault')}.json")
+        out = bc.call("vaults", "show", str(b.get("vault")), project=b.get("project"))
         if not out.get("ok"):
             problems.append(f"the backup folder {b.get('vault')} in project {b.get('project')} cannot be opened: "
                             f"{out.get('error')}")

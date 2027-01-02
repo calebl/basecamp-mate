@@ -1,6 +1,6 @@
 """Tests for the assigned-todos behavior: to-dos the listened-to people assign to the agent's login, as requests.
 
-/my/assignments.json, the to-dos, their comments and boosts and the notifications are stubbed; nothing touches the network.
+`assignments list`, the to-dos, their comments and boosts and the notifications are stubbed; nothing touches the network.
 """
 import json, os, sys, unittest
 from types import SimpleNamespace
@@ -45,14 +45,14 @@ class AssignStub(NotifStub):
                     return SimpleNamespace(stdout=json.dumps({"ok": False, "code": self.put_fail, "error": self.put_fail}),
                                            stderr="", returncode=1)
                 return SimpleNamespace(stdout=json.dumps({"ok": True, "data": None}), stderr="", returncode=0)
-            tid = core[2].rsplit("/", 1)[1][:-5] if core[:2] == ["api", "get"] and "/todos/" in core[2] else None
+            tid = core[2] if core[:2] == ["todos", "show"] else None
             if tid in self.fail:
                 self.calls.append(core)
                 code = self.fail[tid]
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "code": code, "error": {
                     "not_found": "Resource not found", "api_error": "Internal server error"}.get(code, code)}),
                     stderr="", returncode=1)
-            if core[:3] == ["api", "get", "/my/assignments.json"]:
+            if core[:2] == ["assignments", "list"]:
                 self.calls.append(core)
                 mine = [{"id": t["id"], "type": "todo", "content": t["content"], "completed": False,
                          "bucket": {"id": t["bucket"]["id"], "name": t["bucket"]["name"]}}
@@ -70,7 +70,7 @@ class AssignStub(NotifStub):
         return [(c[2], json.loads(c[4])) for c in self.calls if c[:2] == ["api", "put"]]
 
     def fetched(self, tid, bucket=PROJECT):
-        return self.paths().count(f"/buckets/{bucket}/todos/{tid}.json")
+        return self.on.count((["todos", "show", str(tid)], str(bucket)))
 
     def projects(self, verb):
         """The -p project of each `verb` call (e.g. "comments list")."""
@@ -249,7 +249,7 @@ class Sweep(AssignBase):
         self.poll()
         self.cfg(drop=("profile",))
         self.poll()
-        self.assertNotIn("/my/assignments.json", self.stub.paths())
+        self.assertEqual(self.stub.projects("assignments list"), [])
         self.assertEqual(self.pending(), [])
 
     def test_dry_run_records_and_boosts_nothing(self):
@@ -261,7 +261,7 @@ class Sweep(AssignBase):
         self.cfg(assigned_todos=False)
         self.add(todo(42))
         self.poll()
-        self.assertNotIn("/my/assignments.json", self.stub.paths())
+        self.assertEqual(self.stub.projects("assignments list"), [])
 
     def test_malformed_config_refused(self):
         for bad in ([], {"limit": 0}, {"scope": "everywhere"}):

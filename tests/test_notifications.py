@@ -64,24 +64,27 @@ class NotifStub(TodoStub):
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
             if core[:2] == ["notifications", "read"] and self.on_mark:
                 self.on_mark()
-            path = core[2] if core[:2] == ["api", "get"] else ""
-            m = re.fullmatch(r"/buckets/\d+/(chats/(\d+)/lines|comments|messages|recordings)/(\d+)\.json", path)
-            if m:
+            data = None
+            if core[:2] == ["chat", "line"]:
+                room = core[core.index("--room") + 1]
+                data = next((ln for ln in self.lines.get(room, []) if str(ln["id"]) == core[2]), {})
+            elif core[:2] == ["comments", "show"]:
+                data = {"id": int(core[2]), "parent": self.parents.get(int(core[2]), {}), **self.recordings.get(int(core[2]), {})}
+            elif core[:2] == ["messages", "show"]:
+                data = self.messages.get(int(core[2]), {})
+            elif core[:1] == ["show"]:
+                data = self.recordings.get(int(core[1]), {})
+            if data is not None:
                 self.calls.append(core)
-                rid = int(m.group(3))
-                if m.group(2):
-                    data = next((ln for ln in self.lines.get(m.group(2), []) if ln["id"] == rid), {})
-                elif m.group(1) == "comments":
-                    data = {"id": rid, "parent": self.parents.get(rid, {}), **self.recordings.get(rid, {})}
-                elif m.group(1) == "messages":
-                    data = self.messages.get(rid, {})
-                else:
-                    data = self.recordings.get(rid, {})
                 return SimpleNamespace(stdout=json.dumps({"ok": True, "data": data}), stderr="", returncode=0)
         return super().__call__(cmd, **kw)
 
+    READS = (["api", "get"], ["people", "show"], ["people", "list"], ["chat", "messages"], ["chat", "line"], ["pings", "messages"],
+             ["comments", "show"], ["messages", "show"], ["messages", "list"], ["show"], ["boost", "list"], ["events"])
+
     def gets(self):
-        return [c[2] for c in self.calls if c[:2] == ["api", "get"]]
+        """Each read the basecamp CLI was asked for, as its command text (`chat messages --room 77 --limit 100`)."""
+        return [" ".join(c) for c in self.calls if any(c[:len(r)] == r for r in self.READS)]
 
 
 class NotifBase(ToolBase):
@@ -188,14 +191,14 @@ class Reader(NotifBase):
         self.assertIn(("2", EYES), self.stub.posted())
         self.assertEqual(self.stub.marked, [["10"]])
         self.assertEqual([n[0] for n in self.stub.notes], ["basecamp-chat-question-2"])
-        self.assertEqual([p for p in self.stub.gets() if "/chats/" in p], [f"/buckets/{PROJECT}/chats/77/lines.json"])
+        self.assertEqual([g for g in self.stub.gets() if g.startswith("chat ")], ["chat messages --room 77 --limit 100"])
 
     def test_an_unchanged_notification_reads_nothing_again(self):
         self.notify(note(10, "Chat", thread=77, path="chats", section="chats"))
         self.poll()
         self.stub.calls.clear()
         self.sync().behaviors["notifications"].run()
-        self.assertEqual(self.stub.gets(), ["/my/profile.json", "/my/readings.json", "/my/boosts.json"])
+        self.assertEqual(self.stub.gets(), ["people show me", "api get /my/readings.json", "api get /my/boosts.json"])
         self.assertEqual(self.stub.marked, [["10"]])
 
     def test_a_mention_or_a_reply_to_the_agent_in_chat_is_recorded_without_a_question_mark(self):
@@ -242,7 +245,7 @@ class Reader(NotifBase):
         self.poll()
         self.assertEqual([(r["kind"], r["message"], r["comment"]) for r in self.pending()], [("message-comment", 20, 25)])
         self.assertIn(("25", EYES), self.stub.posted())
-        self.assertNotIn("/message_boards/", " ".join(self.stub.gets()[:3]))
+        self.assertNotIn("messages list", " ".join(self.stub.gets()[:3]))
 
     def test_a_reminder_records_the_due_checkin(self):
         self.cfg(checkins={"questionnaires": ["9"], "timezone": "UTC"})
@@ -260,7 +263,7 @@ class Reader(NotifBase):
                     note(12, "BoostReport", path="todos"), note(13, "Bulletin", path="todos"))
         self.poll()
         self.assertEqual((self.pending(), self.stub.marked), ([], []))
-        self.assertFalse([p for p in self.stub.gets() if "/comments/" in p or "/recordings/" in p])
+        self.assertFalse([g for g in self.stub.gets() if g.startswith(("comments show", "show "))])
         self.assertEqual(set(self.state()["items"]), {"10", "11", "12", "13"})
 
     def test_dry_run_records_saves_and_marks_nothing(self):
@@ -504,7 +507,7 @@ class Boosts(NotifBase):
         self.sync().behaviors["notifications"].run()
         self.assertEqual([(r["surface"], r["recording"], r["boost"]) for r in self.pending()], [("chat", 1, 60)])
         self.assertEqual(self.state()["boosts"], [60, 61])
-        self.assertFalse([p for p in self.stub.gets() if "/message_boards/" in p])
+        self.assertFalse([g for g in self.stub.gets() if g.startswith("messages list")])
 
     def test_an_owner_boost_on_the_agents_decision_todo_runs_its_reader(self):
         tid = self.create()
@@ -615,7 +618,7 @@ class Unmonitored(NotifBase):
         self.assertIn("nothing monitors: chat.line.created on Chat::Lines 'Chat'", body)
         self.assertIn("basecamp-mate unmonitored handle --key 'chat.line.created/Chat::Lines'", body)
         self.assertEqual(self.stub.marked, [["10"]])
-        self.assertFalse([p for p in self.stub.gets() if "/recordings/" in p])  # the notification says enough
+        self.assertFalse([g for g in self.stub.gets() if g.startswith("show ")])  # the notification says enough
 
     def test_one_record_per_kind_until_forgotten(self):
         key = "todo.assignment_changed/Todo"
@@ -700,14 +703,14 @@ class Cadence(NotifBase):
     def test_notifications_every_run_the_card_mirror_every_5_minutes_and_the_readers_hourly(self):
         self.timer_run()
         gets = self.timer_run()  # 30 seconds later: only notifications
-        self.assertEqual([g for g in gets if g != "/my/profile.json"], ["/my/readings.json", "/my/boosts.json"])
+        self.assertEqual([g for g in gets if g != "people show me"], ["api get /my/readings.json", "api get /my/boosts.json"])
         self.assertEqual([c for c in self.stub.calls if c[:2] == ["comments", "list"]], [])
         self.age(card_mirror=300, decision_todos=300, chat_inbox=300, reports=300)
         gets = self.timer_run()
-        self.assertNotIn(f"/buckets/{PROJECT}/chats/77/lines.json", gets)  # the sweep is hourly
+        self.assertNotIn("chat messages --room 77 --limit 100", gets)  # the sweep is hourly
         self.assertIn("counts {}", self.log())  # the card mirror ran
         self.age(chat_inbox=3600)
-        self.assertIn(f"/buckets/{PROJECT}/chats/77/lines.json", self.timer_run())
+        self.assertIn("chat messages --room 77 --limit 100", self.timer_run())
 
     def test_without_notifications_the_readers_run_every_5_minutes(self):
         self.cfg(notifications=False)
@@ -736,7 +739,7 @@ class Cadence(NotifBase):
         self.stub.calls.clear()
         cfg = os.path.join(self.cfgdir, "config.json")
         self.assertEqual(sync.cli(["--home", self.home, "--config", cfg, "--all"], runner=self.stub), 0)
-        self.assertIn(f"/buckets/{PROJECT}/chats/77/lines.json", self.stub.gets())
+        self.assertIn("chat messages --room 77 --limit 100", self.stub.gets())
 
     def test_behaviors_listing_shows_the_cadence(self):
         out = io.StringIO()

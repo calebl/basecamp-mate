@@ -184,7 +184,7 @@ class Doctor:
         return bc
 
     def project(self, bc, cfg):
-        out = bc.call("api", "get", f"/projects/{cfg['project']}.json")
+        out = bc.call("projects", "show", str(cfg["project"]), "--all")
         if not out.get("ok"):
             if out.get("code") == "timeout":
                 self.bad("Basecamp did not answer in 30 seconds.", "Fix: check the internet connection and try again.")
@@ -208,12 +208,12 @@ class Doctor:
         if cfg.get("cards") is False or not cfg.get("tables"):
             return
         for board, t in sorted(cfg["tables"].items()):
-            out = bc.call("api", "get", f"/buckets/{cfg['project']}/card_tables/{t['table']}.json")
+            out = bc.call("cards", "columns", "--card-table", str(t["table"]), project=cfg["project"])
             if not out.get("ok"):
                 self.bad(f"The card table {board!r} cannot be opened: {out.get('error')}",
                          f"Fix: restore it in Basecamp (Trash or the project's settings), or run  {SETUP}  again.")
                 continue
-            have = {str(lst.get("id")): (lst.get("title") or "").strip() for lst in out["data"].get("lists", [])}
+            have = {str(lst.get("id")): (lst.get("title") or "").strip() for lst in out["data"] or []}
             missing = [c for c in COLUMNS if str(t.get(c)) not in have]
             renamed = [(c, have[str(t[c])]) for c in COLUMNS if str(t.get(c)) in have and have[str(t[c])] != c]
             # init finds the built-in columns by type, so renaming one is harmless; it finds the others by title, so a rename would make setup add a duplicate.
@@ -253,8 +253,8 @@ class Doctor:
         """Participants by email domain admit someone only when the login sees email addresses (an account admin)."""
         if not (cfg.get("participants") or {}).get("domains"):
             return
-        out = bc.call("api", "get", f"/projects/{cfg['project']}/people.json")
-        me = bc.call("api", "get", "/my/profile.json")
+        out = bc.call("people", "list", "--all", project=cfg["project"])
+        me = bc.call("people", "show", "me")
         if not (out.get("ok") and me.get("ok")):
             self.skip("could not read the project's people to check the participants' domains")
             return
@@ -272,7 +272,7 @@ class Doctor:
         b = cfg.get("backup")
         if not isinstance(b, dict):
             return
-        out = bc.call("api", "get", f"/buckets/{b.get('project')}/vaults/{b.get('vault')}.json")
+        out = bc.call("vaults", "show", str(b.get("vault")), project=b.get("project"))
         if not out.get("ok"):
             self.bad(f"The backup folder {b.get('vault')} in project {b.get('project')} cannot be opened: {out.get('error')}",
                      "Fix: invite the agent's person to that project, or point \"backup\" in the config at a folder it can open.")

@@ -224,7 +224,7 @@ class Init(unittest.TestCase):
                           f"Outside Pat ({OUTSIDE})", "\n".join(init.notes))
             self.assertIn(f"--operator: not members of project 22222222, found in the account and written all the same: "
                           f"Ops Lee ({OUTSIDE + 1})", "\n".join(init.notes))
-        self.assertEqual(self.stub.calls.count(["api", "get", "/people.json?page=1"]), 2)  # read once a run, not per person
+        self.assertEqual(self.stub.calls.count(["people", "list", "--all"]), 2)  # read once a run, not per person
         init = self.init(listen_to=["mate"])  # a project member: the account is never read, nothing to say
         init.discover()
         self.assertFalse([n for n in init.notes if "not members" in n])
@@ -237,7 +237,7 @@ class Init(unittest.TestCase):
         real = self.stub.__call__
 
         def failing(cmd, **kw):
-            if cmd[-2].startswith("/people.json"):
+            if cmd[-4:-1] == ["people", "list", "--all"]:
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "boom"}), stderr="", returncode=1)
             return real(cmd, **kw)
         self.stub = failing

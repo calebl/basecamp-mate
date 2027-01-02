@@ -10,7 +10,7 @@ Basecamp to-dos, answers you in chat, answers check-ins and posts reports, and y
 it from Basecamp.
 
 **You need:** a Linux computer running [firstmate](https://github.com/kunchenguid/firstmate)
-(or Infinitary: see [basecamp-mate with Infinitary](docs/infinitary.md)), Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.12+),
+(or Infinitary: see [basecamp-mate with Infinitary](docs/infinitary.md)), Python 3.11+, the official [Basecamp CLI](https://github.com/basecamp/basecamp-cli) (0.36+),
 and a Basecamp project with a separate Basecamp person for the agent.
 
 - **By default, decisions arrive as to-dos you answer from Basecamp.** When the agent needs
@@ -184,7 +184,9 @@ basecamp-mate/bin/basecamp-mate setup
 Setup walks you through everything, one question at a time:
 
 1. It checks for what it needs and offers to install the Basecamp command-line tool if it
-   is missing. basecamp-mate needs version 0.12.0 or newer (the first with subtasks); setup
+   is missing. basecamp-mate needs version 0.36.0 or newer: it reads Basecamp through the CLI's named
+   commands, and from 0.36.0 an `@name` in a to-do description it writes becomes a real
+   mention ([basecamp-cli #1124](https://github.com/basecamp/basecamp-cli/pull/1124)); setup
    stops on an older one and says how to update it.
 2. It asks where your firstmate home is.
 3. It signs the agent in to Basecamp: you open a link and type a code. Sign in as the

@@ -85,7 +85,7 @@ class CardStub(AxiStub, NotifStub):
         self.acts = []  # each `card act`: [card, button, "--version", version, "--json"]
         self.act_answer = None  # None: pressed (exit 0); a string: what a refusal prints (exit 1); an exception: raised
         self.step_at = "2026-12-13T10:00:00Z"  # Basecamp's created_at for each step `subtasks create` makes
-        self.events = {}  # step id -> its events, as /recordings/<id>/events.json lists them
+        self.events = {}  # step id -> its events, as `events <id> --all` lists them
         self.sent = []  # each `card reply`: [card, "--json", "--", words]
         self.reply_answer = None  # None: sent (exit 0); a string: what a refusal prints (exit 1); an exception: raised
         self.threads = {}  # card id -> its thread's replies, as `card thread` lists them
@@ -157,7 +157,7 @@ class CardStub(AxiStub, NotifStub):
         if cmd[0] == "basecamp":
             args = cmd[3:-3]
             core = args[2:] if args[:1] == ["-P"] else args
-            if core[:2] == ["api", "get"] and "/todos/" in core[2] and core[2].rsplit("/", 1)[1][:-5] in self.gone_todos:
+            if core[:2] == ["todos", "show"] and core[2] in self.gone_todos:
                 self.calls.append(core)
                 return SimpleNamespace(stdout=json.dumps({"ok": False, "error": "Not found", "code": "not_found"}),
                                        stderr="", returncode=1)
@@ -181,8 +181,8 @@ class CardStub(AxiStub, NotifStub):
             return {"ok": False, "error": "Not found", "code": "not_found"}
         if core[:2] == ["todos", "update"]:
             return {"ok": True, "data": {"id": int(core[2])}}
-        if core[:2] == ["api", "get"] and core[2].endswith("/events.json"):
-            return {"ok": True, "data": self.events.get(int(core[2].split("/")[4]), [])}
+        if core[:1] == ["events"]:
+            return {"ok": True, "data": self.events.get(int(core[1]), [])}
         return None
 
     def close(self, cid, how="chose"):
@@ -555,7 +555,7 @@ class Close(Base):
         self.assertNotIn("completed", self.todos()[KEY])
 
     def test_the_todos_are_read_back_every_five_minutes_not_every_run(self):
-        reads = lambda: [c for c in self.stub.calls if c[:2] == ["api", "get"] and f"/todos/{self.tid}.json" in c[2]]
+        reads = lambda: [c for c in self.stub.calls if c[:3] == ["todos", "show", str(self.tid)]]
         self.poll()
         self.assertEqual(reads(), [])  # the first run read before the card was mirrored: not again within 5 minutes
         self.recheck()
